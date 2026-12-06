@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 DOMAIN = "econet24_cloud"
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 
 BASE_URL = "https://www.econet24.com"
 SUPPORTED_TYPES = ("ecoMAX360i",)

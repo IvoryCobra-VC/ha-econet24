@@ -296,5 +296,41 @@
         "name": "Hot water boost active"
       }
     }
+  },
+  "services": {
+    "set_counters": {
+      "name": "Set counters",
+      "description": "Set the counters this integration works out itself, for example to carry on from an older setup. Totals feed the SCOP and the Energy dashboard sensors.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Heat pump",
+          "description": "Only needed with more than one heat pump."
+        },
+        "electricity_total": {
+          "name": "Electricity used (total)",
+          "description": "Value for the Electricity used sensor."
+        },
+        "heat_total": {
+          "name": "Heat delivered (total)",
+          "description": "Value for the Heat delivered sensor."
+        },
+        "electricity_today": {
+          "name": "Electricity today",
+          "description": "Electricity used so far today."
+        },
+        "heat_today": {
+          "name": "Heat today",
+          "description": "Heat delivered so far today."
+        },
+        "starts_today": {
+          "name": "Compressor starts today",
+          "description": "Compressor starts so far today."
+        },
+        "short_runs_today": {
+          "name": "Short runs today",
+          "description": "Runs under 10 minutes so far today."
+        }
+      }
+    }
   }
 }

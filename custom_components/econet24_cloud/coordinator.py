@@ -79,6 +79,23 @@ class Derived:
                 setattr(self, k, d[k])
         self.starts = deque(d.get("starts", []))
 
+    def set_counters(self, electricity_total: float | None = None, heat_total: float | None = None,
+                     electricity_today: float | None = None, heat_today: float | None = None,
+                     starts_today: int | None = None, short_runs_today: int | None = None) -> None:
+        """Overwrite counters; today values are kept consistent with the totals."""
+        e_today, h_today = self.electricity_today, self.heat_today
+        if electricity_total is not None:
+            self.electricity_total = electricity_total
+        if heat_total is not None:
+            self.heat_total = heat_total
+        self.electricity_day_start = self.electricity_total - (
+            electricity_today if electricity_today is not None else e_today)
+        self.heat_day_start = self.heat_total - (heat_today if heat_today is not None else h_today)
+        if starts_today is not None:
+            self.starts_today = starts_today
+        if short_runs_today is not None:
+            self.short_runs_today = short_runs_today
+
     @property
     def electricity_today(self) -> float:
         return self.electricity_total - self.electricity_day_start

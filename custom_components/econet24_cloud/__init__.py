@@ -6,13 +6,14 @@ import logging
 from pathlib import Path
 
 import aiohttp
+import voluptuous as vol
 
 from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME, Platform
-from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
+from homeassistant.core import HomeAssistant, ServiceCall, callback
+from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.event import async_call_later, async_track_time_change
@@ -37,6 +38,26 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         StaticPathConfig(CARD_URL, str(Path(__file__).parent / "www" / "heat-pump-card.js"), False)
     ])
     add_extra_js_url(hass, f"{CARD_URL}?v={VERSION}")
+
+    async def set_counters(call: ServiceCall) -> None:
+        """Seed the derived counters, e.g. when migrating from an older setup."""
+        entries = [e for e in hass.config_entries.async_loaded_entries(DOMAIN)
+                   if not call.data.get("config_entry_id") or e.entry_id == call.data["config_entry_id"]]
+        if len(entries) != 1:
+            raise ServiceValidationError("Give config_entry_id: none or several econet24 heat pumps match")
+        coord = entries[0].runtime_data
+        coord.derived.set_counters(**{k: v for k, v in call.data.items() if k != "config_entry_id"})
+        await coord.async_save()
+        coord.async_update_listeners()
+
+    num = vol.All(vol.Coerce(float), vol.Range(min=0))
+    hass.services.async_register(DOMAIN, "set_counters", set_counters, schema=vol.Schema({
+        vol.Optional("config_entry_id"): cv.string,
+        vol.Optional("electricity_total"): num, vol.Optional("heat_total"): num,
+        vol.Optional("electricity_today"): num, vol.Optional("heat_today"): num,
+        vol.Optional("starts_today"): vol.All(vol.Coerce(int), vol.Range(min=0)),
+        vol.Optional("short_runs_today"): vol.All(vol.Coerce(int), vol.Range(min=0)),
+    }))
     return True
 
 

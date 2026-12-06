@@ -48,3 +48,6 @@ Other Plum controllers (ecoMAX pellet boilers and so on) use different parameter
 - Hot water stall on the Aerona 290: if the cylinder target is close to what the heat pump flow can reach, the compressor stops just short of the target and the 3-way valve stays on hot water, so the house goes unheated. If you see the cylinder stall 1–2 °C below the target, lower the target or ask your installer to raise the hot water flow offset.
 
 MIT licence.
+
+## Migrating from another setup
+To carry on from counters you already have, such as an integration helper or a bridge, call `econet24_cloud.set_counters` once with your current totals: `electricity_total`, `heat_total`, `electricity_today`, `heat_today`, `starts_today` and `short_runs_today`, each optional.
