@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://hacs.xyz"><img src="https://img.shields.io/badge/HACS-Custom-41BDF5.svg" alt="HACS Custom"></a>
-  <img src="https://img.shields.io/badge/version-0.1.1-blue" alt="Version 0.1.1">
+  <img src="https://img.shields.io/badge/version-0.1.2-blue" alt="Version 0.1.2">
   <img src="https://img.shields.io/badge/Home%20Assistant-2025.1%2B-03a9f4?logo=homeassistant&logoColor=white" alt="Home Assistant 2025.1+">
   <img src="https://img.shields.io/badge/IoT%20class-cloud%20polling-orange" alt="Cloud polling">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT licence"></a>
@@ -15,6 +15,13 @@
 </p>
 
 </div>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/img/card-overview-dark.png">
+    <img src="docs/img/card-overview-light.png" alt="The econet24 heat pump card: live flow and return, hot water, measured COP, rooms, tariff bands and 24-hour graphs" width="900">
+  </picture>
+</p>
 
 ---
 
