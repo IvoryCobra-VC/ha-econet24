@@ -1,0 +1,300 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Sign in to econet24",
+        "description": "Use the email and password you use for the econet24 app or econet24.com.",
+        "data": {
+          "username": "Email",
+          "password": "Password"
+        }
+      },
+      "device": {
+        "title": "Choose the heat pump",
+        "data": {
+          "uid": "Device"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Sign in to econet24 again",
+        "data": {
+          "username": "Email",
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "econet24 rejected the email or password.",
+      "cannot_connect": "Could not reach econet24.com.",
+      "device_missing": "This account no longer has the heat pump that was set up."
+    },
+    "abort": {
+      "already_configured": "This heat pump is already set up.",
+      "no_devices": "There are no devices on this econet24 account.",
+      "unsupported": "Only ecoMAX360i heat pumps are supported so far. This account has: {types}. Please open an issue so the model can be added.",
+      "reauth_successful": "Signed in again."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "econet24 options",
+        "data": {
+          "scan_interval": "Polling interval",
+          "room_sensors": "Room temperature sensors",
+          "stove_sensor": "Room with a stove or fire (optional)",
+          "room_target": "Room target temperature"
+        },
+        "data_description": {
+          "scan_interval": "How often to fetch from econet24.com. 60 s matches the app.",
+          "room_sensors": "Used by the weather curve recommender to see whether the house held the target.",
+          "stove_sensor": "Hours when this room is more than 1.5 °C warmer than the others are left out of the analysis.",
+          "room_target": "The room temperature the weather curve should hold."
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "outdoor_temp": {
+        "name": "Outdoor temperature"
+      },
+      "flow_temp": {
+        "name": "Flow temperature"
+      },
+      "return_temp": {
+        "name": "Return temperature"
+      },
+      "flow_temp_precise": {
+        "name": "Flow temperature precise"
+      },
+      "return_temp_precise": {
+        "name": "Return temperature precise"
+      },
+      "panel_temp": {
+        "name": "Controller room temperature"
+      },
+      "hp_actual_temp": {
+        "name": "Heat pump actual temperature"
+      },
+      "hp_target_temp": {
+        "name": "Heat pump target temperature"
+      },
+      "set_temp": {
+        "name": "Set temperature"
+      },
+      "preset_temp": {
+        "name": "Preset temperature"
+      },
+      "dhw_temp": {
+        "name": "Hot water temperature"
+      },
+      "dhw_setpoint": {
+        "name": "Hot water setpoint"
+      },
+      "compressor_freq": {
+        "name": "Compressor frequency"
+      },
+      "fan_speed": {
+        "name": "Fan speed"
+      },
+      "electric_power": {
+        "name": "Electrical power"
+      },
+      "heating_power": {
+        "name": "Heating power (onboard)"
+      },
+      "flow_rate": {
+        "name": "Flow rate"
+      },
+      "water_pressure": {
+        "name": "Water pressure"
+      },
+      "electricity_total": {
+        "name": "Electricity used (onboard, undercounts)"
+      },
+      "electricity_periodic": {
+        "name": "Electricity used periodic (onboard, undercounts)"
+      },
+      "cop": {
+        "name": "COP (onboard)"
+      },
+      "scop": {
+        "name": "SCOP (onboard)"
+      },
+      "work_time": {
+        "name": "Work time"
+      },
+      "work_state": {
+        "name": "Work state",
+        "state": {
+          "schedule": "Schedule",
+          "on": "On",
+          "off": "Off"
+        }
+      },
+      "three_way_valve": {
+        "name": "3-way valve",
+        "state": {
+          "heating": "Heating",
+          "hot_water": "Hot water"
+        }
+      },
+      "demand": {
+        "name": "Demand",
+        "state": {
+          "heating": "Heating",
+          "cooling": "Cooling",
+          "none": "None"
+        }
+      },
+      "main_pump": {
+        "name": "Main circulation pump",
+        "state": {
+          "on": "On",
+          "off": "Off"
+        }
+      },
+      "pump": {
+        "name": "Pump",
+        "state": {
+          "off": "Off",
+          "on": "On"
+        }
+      },
+      "thermostat_signal": {
+        "name": "Thermostat signal",
+        "state": {
+          "no_heat": "No heat",
+          "heat": "Heat"
+        }
+      },
+      "hydraulic_scheme": {
+        "name": "Hydraulic scheme",
+        "state": {
+          "direct": "Direct",
+          "buffer": "Buffer",
+          "low_loss_header": "Low loss header"
+        }
+      },
+      "controller_fw": {
+        "name": "Controller firmware"
+      },
+      "ecotouch_fw": {
+        "name": "ecoTOUCH firmware"
+      },
+      "heat_output": {
+        "name": "Heat output"
+      },
+      "cop_live": {
+        "name": "COP (measured)"
+      },
+      "electricity_from_power": {
+        "name": "Electricity used"
+      },
+      "heat_delivered": {
+        "name": "Heat delivered"
+      },
+      "electricity_today": {
+        "name": "Electricity today"
+      },
+      "heat_today": {
+        "name": "Heat today"
+      },
+      "cop_today": {
+        "name": "COP today"
+      },
+      "scop_measured": {
+        "name": "SCOP (measured)"
+      },
+      "compressor_starts_today": {
+        "name": "Compressor starts today"
+      },
+      "compressor_starts_last_hour": {
+        "name": "Compressor starts last hour"
+      },
+      "short_runs_today": {
+        "name": "Short runs today"
+      },
+      "curve_recommendation": {
+        "name": "Weather curve recommendation"
+      },
+      "last_write": {
+        "name": "Last settings change"
+      }
+    },
+    "select": {
+      "hp_mode": {
+        "name": "Heat pump mode",
+        "state": {
+          "off": "Off",
+          "on": "On",
+          "schedule": "Schedule"
+        }
+      },
+      "season_mode": {
+        "name": "Season mode",
+        "state": {
+          "winter": "Winter",
+          "auto": "Auto",
+          "summer": "Summer"
+        }
+      },
+      "circuit1_mode": {
+        "name": "Circuit 1 mode",
+        "state": {
+          "schedule": "Schedule",
+          "off": "Off",
+          "day": "Day",
+          "night": "Night"
+        }
+      },
+      "dhw_mode": {
+        "name": "Hot water mode",
+        "state": {
+          "off": "Off",
+          "on": "On",
+          "schedule": "Schedule"
+        }
+      }
+    },
+    "number": {
+      "circuit1_day_temp": {
+        "name": "Circuit 1 day temperature"
+      },
+      "circuit1_night_temp": {
+        "name": "Circuit 1 night temperature"
+      },
+      "fixed_flow_temp": {
+        "name": "Fixed flow temperature"
+      },
+      "circuit1_hysteresis": {
+        "name": "Circuit 1 hysteresis"
+      },
+      "dhw_target": {
+        "name": "Hot water target"
+      },
+      "dhw_hysteresis": {
+        "name": "Hot water hysteresis"
+      }
+    },
+    "text": {
+      "dhw_schedule": {
+        "name": "Hot water schedule (every day)"
+      }
+    },
+    "button": {
+      "dhw_boost": {
+        "name": "Hot water boost"
+      }
+    },
+    "binary_sensor": {
+      "compressor_running": {
+        "name": "Compressor running"
+      },
+      "dhw_boost_active": {
+        "name": "Hot water boost active"
+      }
+    }
+  }
+}

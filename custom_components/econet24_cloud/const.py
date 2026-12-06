@@ -1,0 +1,131 @@
+"""Constants and parameter maps for econet24 Cloud.
+
+Key maps were decoded on a Grant Aerona 290 (Plum ecoMAX360i controller) from the
+econet24 v2 web API (getParm `p.pro` = live values, `p.prw` = menu settings) plus
+`get_defs` / translations. Only keys the controller actually reports become entities.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+DOMAIN = "econet24_cloud"
+VERSION = "0.1.0"
+
+BASE_URL = "https://www.econet24.com"
+SUPPORTED_TYPES = ("ecoMAX360i",)
+
+CONF_DEVICE_UID = "uid"
+CONF_DEVICE_TYPE = "device_type"
+CONF_SCAN_INTERVAL = "scan_interval"
+CONF_ROOM_SENSORS = "room_sensors"
+CONF_STOVE_SENSOR = "stove_sensor"
+CONF_ROOM_TARGET = "room_target"
+
+DEFAULT_SCAN_INTERVAL = 60  # seconds
+MIN_SCAN_INTERVAL = 30
+DEFAULT_ROOM_TARGET = 18.0
+
+CARD_URL = f"/{DOMAIN}/heat-pump-card.js"
+
+# Seconds to wait after a setting change before writing: number-entity arrow presses arrive
+# ~0.3 s apart and the cloud drops all but the first if they are sent one by one.
+WRITE_DEBOUNCE = 4
+# The controller applies a write in ~20 s; refresh after this.
+WRITE_SETTLE = 25
+
+COMPRESSOR_ON_HZ = 0.5
+SHORT_RUN_MINUTES = 10
+WATER_KJ_PER_L_K = 4.18  # heat output assumes plain water (no glycol)
+
+
+@dataclass(frozen=True)
+class SensorKey:
+    key: str  # econet24 parameter key in p.pro
+    tkey: str  # translation_key / unique-id suffix
+    unit: str | None = None
+    device_class: str | None = None
+    state_class: str | None = None
+    divisor: float | None = 1
+    options: dict[int, str] | None = None
+    diagnostic: bool = False
+    enabled: bool = True
+
+
+# Read-only live values (p.pro).
+SENSORS: tuple[SensorKey, ...] = (
+    SensorKey("E1", "outdoor_temp", "°C", "temperature", "measurement", 10),
+    SensorKey("C", "flow_temp", "°C", "temperature", "measurement", 1),
+    SensorKey("D", "return_temp", "°C", "temperature", "measurement", 1),
+    # Undocumented 0.1 °C copies of flow/return (verified against C/D).
+    SensorKey("C8", "flow_temp_precise", "°C", "temperature", "measurement", 10),
+    SensorKey("C2", "return_temp_precise", "°C", "temperature", "measurement", 10),
+    # Unlabelled 0.1 °C value that tracks a room; probably the controller panel's own sensor.
+    SensorKey("BC", "panel_temp", "°C", "temperature", "measurement", 10, enabled=False),
+    SensorKey("E0", "hp_actual_temp", "°C", "temperature", "measurement", 10),
+    SensorKey("DF", "hp_target_temp", "°C", "temperature", "measurement", 1),
+    SensorKey("1", "set_temp", "°C", "temperature", "measurement", 1),
+    SensorKey("1B", "preset_temp", "°C", "temperature", "measurement", 1, enabled=False),
+    SensorKey("F", "dhw_temp", "°C", "temperature", "measurement", 10),
+    SensorKey("10", "dhw_setpoint", "°C", "temperature", "measurement", 1),
+    SensorKey("9", "compressor_freq", "Hz", "frequency", "measurement", 1),
+    SensorKey("A", "fan_speed", "rpm", None, "measurement", 1),
+    SensorKey("56", "electric_power", "kW", "power", "measurement", 10),
+    SensorKey("57", "heating_power", "kW", "power", "measurement", 100),
+    SensorKey("5D", "flow_rate", "L/min", "volume_flow_rate", "measurement", 10),
+    SensorKey("123", "water_pressure", "bar", "pressure", "measurement", 10),
+    # Raw energy counters are 0.1 Wh and only advance above ~30 Hz, so they undercount
+    # badly at low modulation. electricity_from_power (derived) is the one to trust.
+    SensorKey("54", "electricity_total", "kWh", "energy", "total_increasing", 10000, enabled=False),
+    SensorKey("121", "electricity_periodic", "kWh", "energy", "total_increasing", 10000, enabled=False),
+    SensorKey("59", "cop", None, None, "measurement", 10),
+    SensorKey("5A", "scop", None, None, "measurement", 10),
+    SensorKey("52", "work_time", "h", "duration", "total_increasing", 1),
+    SensorKey("D9", "work_state", None, "enum", None, 1, {0: "schedule", 1: "on", 2: "off"}),
+    SensorKey("2", "three_way_valve", None, "enum", None, 1, {0: "heating", 1: "hot_water"}),
+    SensorKey("0", "demand", None, "enum", None, 1, {0: "heating", 1: "cooling", 2: "none"}),
+    SensorKey("E", "main_pump", None, "enum", None, 1, {0: "on", 1: "off"}),
+    SensorKey("1C", "pump", None, "enum", None, 1, {0: "off", 1: "on"}),
+    SensorKey("1D", "thermostat_signal", None, "enum", None, 1, {0: "no_heat", 1: "heat"}),
+    SensorKey("3", "hydraulic_scheme", None, "enum", None, 1,
+              {0: "direct", 1: "buffer", 2: "low_loss_header"}, diagnostic=True),
+    SensorKey("4D", "controller_fw", divisor=None, diagnostic=True),
+    SensorKey("4C", "ecotouch_fw", divisor=None, diagnostic=True),
+)
+
+
+@dataclass(frozen=True)
+class SelectKey:
+    key: str  # p.prw key
+    tkey: str
+    options: dict[int, str]
+
+
+SELECTS: tuple[SelectKey, ...] = (
+    SelectKey("E", "hp_mode", {0: "off", 1: "on", 2: "schedule"}),
+    SelectKey("D", "season_mode", {0: "winter", 1: "auto", 2: "summer"}),
+    SelectKey("13", "circuit1_mode", {0: "schedule", 1: "off", 2: "day", 3: "night"}),
+    SelectKey("32", "dhw_mode", {0: "off", 1: "on", 2: "schedule"}),
+)
+
+
+@dataclass(frozen=True)
+class NumberKey:
+    key: str
+    tkey: str
+    min: float
+    max: float
+    step: float
+    divisor: int
+
+
+NUMBERS: tuple[NumberKey, ...] = (
+    NumberKey("14", "circuit1_day_temp", 10, 35, 0.1, 10),
+    NumberKey("15", "circuit1_night_temp", 10, 35, 0.1, 10),
+    NumberKey("11", "fixed_flow_temp", 24, 75, 1, 1),
+    NumberKey("12", "circuit1_hysteresis", 0, 5, 0.1, 10),
+    NumberKey("2E", "dhw_target", 35, 65, 1, 1),
+    NumberKey("2F", "dhw_hysteresis", 5, 18, 1, 1),
+)
+
+DHW_SCHEDULE_KEY = "1"  # 7 days x 48 half-hour slots
+DHW_BOOST_KEY = "30"  # 0 = boost on, 1 = off

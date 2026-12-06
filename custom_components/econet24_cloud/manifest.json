@@ -1,0 +1,14 @@
+{
+  "domain": "econet24_cloud",
+  "name": "econet24 Cloud (ecoMAX360i heat pumps)",
+  "after_dependencies": ["recorder"],
+  "codeowners": ["@IvoryCobra-VC"],
+  "config_flow": true,
+  "dependencies": ["frontend", "http"],
+  "documentation": "https://github.com/IvoryCobra-VC/ha-econet24",
+  "integration_type": "device",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/IvoryCobra-VC/ha-econet24/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}
