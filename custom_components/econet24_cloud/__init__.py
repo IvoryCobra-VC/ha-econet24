@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
+import hashlib
 import logging
 from pathlib import Path
 
@@ -34,10 +35,12 @@ type Econet24ConfigEntry = ConfigEntry[Econet24Coordinator]
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Serve and auto-load the dashboard card."""
-    await hass.http.async_register_static_paths([
-        StaticPathConfig(CARD_URL, str(Path(__file__).parent / "www" / "heat-pump-card.js"), False)
-    ])
-    add_extra_js_url(hass, f"{CARD_URL}?v={VERSION}")
+    card = Path(__file__).parent / "www" / "heat-pump-card.js"
+    await hass.http.async_register_static_paths([StaticPathConfig(CARD_URL, str(card), False)])
+    # Version the URL by the file's content, so browsers and the companion app
+    # fetch a new card as soon as it changes, not only on a version bump.
+    digest = await hass.async_add_executor_job(lambda: hashlib.sha256(card.read_bytes()).hexdigest()[:10])
+    add_extra_js_url(hass, f"{CARD_URL}?v={VERSION}-{digest}")
 
     async def set_counters(call: ServiceCall) -> None:
         """Seed the derived counters, e.g. when migrating from an older setup."""
