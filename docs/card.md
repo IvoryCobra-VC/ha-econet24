@@ -33,6 +33,7 @@ All options are optional.
 | `tariff` | none | Your electricity tariff bands. The tariff panel is hidden if you leave this out. See below. |
 | `cost_today` | none | Entity id of a sensor with the heat pump's cost today. |
 | `cost_month` | none | Entity id of a sensor with the heat pump's cost this month. |
+| `compare` | none | A second tariff to compare costs against, for example the one you are on while a switch goes through. See below. |
 | `show_control` | `true` | Set to `false` to hide the Control tab (for a read-only wall panel, for example). |
 | `control_warning` | none | Text for a warning banner at the top of the Control tab, such as "Ask the installer before changing anything". |
 | `dhw_hint` | none | Short hint shown under the cylinder target, such as "no thermostatic mixer: keep at or below 48°". |
@@ -55,6 +56,7 @@ Each room is:
 | Key | What it is |
 | --- | --- |
 | `name` | Panel heading, such as `Octopus Cosy`. Defaults to `Tariff`. |
+| `short_name` | Shorter name for the cost comparison and the Cost per day legend. Defaults to `name`. |
 | `currency` | Currency symbol for costs and rates. Defaults to `£`. |
 | `minor_unit` | If set (for example `p` or `c`), rates are shown in the minor unit: a rate of `0.245` shows as `24.50p`. Otherwise it shows as `£0.2450`. |
 | `bands` | List of bands, below. |
@@ -69,6 +71,29 @@ Each band is:
 | `color` | Optional CSS colour for the band. By default bands cheaper than the "all other times" band are green, dearer ones are red, and the "all other times" band is grey. |
 
 The panel shows a 24-hour strip with a marker for now, which band you are in and when it ends, how long until the cheapest band, and each band's rate. If you set `cost_today` or `cost_month`, those costs appear under it. If you set costs but no tariff, a small Cost panel shows them on their own.
+
+With `cost_today` set, the Overview tab also shows a **Cost per day** bar chart for the last 7 days. It reads the long-term statistics of the `cost_today` sensor, so that sensor needs `state_class: total` or `measurement`.
+
+### `compare`
+
+Shows a second tariff's costs next to your main one: today and this month side by side, which is cheaper and by how much, and a second bar per day in Cost per day. You supply the second tariff's cost sensors yourself, priced on the same kWh as your main ones.
+
+| Key | What it is |
+| --- | --- |
+| `name` | Name of the other tariff, such as `E.ON Flex`. |
+| `short_name` | Shorter name for the comparison and the chart legend. Defaults to `name`. |
+| `rate` | Optional flat price per kWh, a number or an entity id, shown under the comparison as "all day". |
+| `cost_today` | Entity id of the other tariff's cost-today sensor. |
+| `cost_month` | Entity id of the other tariff's cost-this-month sensor. |
+
+```yaml
+compare:
+  name: E.ON Flex
+  short_name: Flex
+  rate: input_number.flex_rate
+  cost_today: sensor.heat_pump_cost_today_flex
+  cost_month: sensor.heat_pump_cost_this_month_flex
+```
 
 ## Example
 

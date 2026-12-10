@@ -4,7 +4,7 @@
 // Entities are discovered from the entity registry by translation key: no entity ids to configure.
 // Single file, no dependencies, no build step.
 
-const CARD_VERSION = "1.0.0";
+const CARD_VERSION = "1.1.0";
 const PLATFORM = "econet24_cloud";
 
 // Series colours, validated on the panel surface in each mode.
@@ -47,6 +47,7 @@ class Econet24HeatPumpCard extends HTMLElement {
     this._tab = tabs.some((t) => t[0] === want) ? want : "overview";
     this._hist = {};
     this._daily = [];
+    this._costDaily = [];
     this._charts = {};
     this._armed = null;
     this._pendingNum = {};
@@ -181,6 +182,31 @@ class Econet24HeatPumpCard extends HTMLElement {
         }).filter((d) => d.heat != null && d.elec > 0.5 && (!since || d.day >= since));
       } catch (e) { /* ignore */ }
     }
+    const costIds = [this._config.cost_today, this._compare()?.cost_today].filter(Boolean);
+    if (costIds.length) {
+      try {
+        const d0 = new Date(); d0.setHours(0, 0, 0, 0); d0.setDate(d0.getDate() - 6);
+        const st = await this._hass.callWS({
+          type: "recorder/statistics_during_period", start_time: d0.toISOString(), period: "day",
+          statistic_ids: costIds, types: ["state"],
+        });
+        const days = [];
+        for (let i = 0; i < 7; i++) { const d = new Date(d0); d.setDate(d.getDate() + i); days.push(d); }
+        const pick = (id, d) => {
+          const row = (st[id] || []).find((x) => new Date(x.start).toDateString() === d.toDateString());
+          return row && row.state != null ? row.state : null;
+        };
+        const [a, b] = [this._config.cost_today, this._compare()?.cost_today];
+        const today = new Date().toDateString();
+        const live = (id) => (id ? numOf(this._st(id)) : null);
+        this._costDaily = days.map((d) => {
+          const isToday = d.toDateString() === today;
+          const main = a ? (isToday ? live(a) ?? pick(a, d) : pick(a, d)) : null;
+          const cmp = b ? (isToday ? live(b) ?? pick(b, d) : pick(b, d)) : null;
+          return { day: d, main, cmp };
+        }).filter((x) => (x.main ?? 0) > 0.005 || (x.cmp ?? 0) > 0.005);
+      } catch (e) { /* ignore */ }
+    }
     this._render();
   }
 
@@ -308,7 +334,64 @@ class Econet24HeatPumpCard extends HTMLElement {
     return `${esc(this._currency())}${v.toFixed(v < 1 ? 4 : 2)}`;
   }
 
+  // Optional second tariff to compare against: { name, rate (number or entity, per kWh, all day),
+  // cost_today, cost_month }. Its costs come from your own sensors, priced on the same kWh.
+  _compare() {
+    const c = this._config.compare;
+    return c && typeof c === "object" && (c.cost_today || c.cost_month) ? c : null;
+  }
+
+  _rateOf(src) {
+    if (typeof src === "number") return src;
+    if (typeof src === "string" && src.trim() !== "") return isFinite(src) ? parseFloat(src) : numOf(this._st(src.trim()));
+    return null;
+  }
+
+  _compareBlock() {
+    const cmp = this._compare();
+    const cur = esc(this._currency());
+    const mainName = esc(this._config.tariff?.short_name || this._config.tariff?.name || "This tariff");
+    const cmpName = esc(cmp.short_name || cmp.name || "Other tariff");
+    const val = (id) => (id ? numOf(this._st(id)) : null);
+    const rows = [["Today", this._config.cost_today, cmp.cost_today], ["This month", this._config.cost_month, cmp.cost_month]]
+      .filter((r) => r[1] || r[2]);
+    const c = this._colours();
+    const body = rows.map(([lbl, a, b]) => {
+      const va = val(a), vb = val(b);
+      const diff = va != null && vb != null ? vb - va : null;
+      const note = diff == null || Math.abs(diff) < 0.005 ? ""
+        : `<span class="cmp-d">${diff > 0 ? mainName : cmpName} ${cur}${Math.abs(diff).toFixed(2)} cheaper</span>`;
+      return `<div class="cmp-r"><span class="cmp-l">${lbl}</span><b>${a ? `${cur}${fmt(va, 2)}` : "–"}</b><b>${b ? `${cur}${fmt(vb, 2)}` : "–"}</b>${note}</div>`;
+    }).join("");
+    const rate = this._rateOf(cmp.rate);
+    return `<div class="cmp">
+      <div class="cmp-r cmp-h"><span class="cmp-l">Heat pump</span><span><i style="background:${c[0]}"></i>${mainName}</span><span><i style="background:${c[1]}"></i>${cmpName}</span></div>
+      ${body}
+      ${rate != null ? `<div class="cmp-rate">${esc(cmp.name || cmpName)}: <b>${this._rateText(rate)}</b> all day</div>` : ""}
+    </div>`;
+  }
+
+  _costBars() {
+    const d = this._costDaily, cmp = this._compare();
+    if (!d.length) return `<div class="chart empty-chart">Builds up day by day</div>`;
+    const c = this._colours(), cur = this._currency();
+    const max = Math.max(0.01, ...d.flatMap((x) => [x.main ?? 0, x.cmp ?? 0]));
+    const mainName = this._config.tariff?.short_name || this._config.tariff?.name || "This tariff";
+    const cmpName = cmp ? cmp.short_name || cmp.name || "Other tariff" : null;
+    const legend = cmp ? `<div class="legend"><span><i style="background:${c[0]}"></i>${esc(mainName)}</span><span><i style="background:${c[1]}"></i>${esc(cmpName)}</span></div>` : "";
+    const bars = d.map((x) => {
+      const lbl = x.day.toLocaleDateString(this._hass?.locale?.language || undefined, { weekday: "short" });
+      const one = (v, col) => `<i style="height:${v == null ? 0 : (v / max) * 100}%;background:${col}"></i>`;
+      const tip = `${lbl}: ${esc(mainName)} ${x.main == null ? "–" : cur + x.main.toFixed(2)}${cmp ? ` · ${esc(cmpName)} ${x.cmp == null ? "–" : cur + x.cmp.toFixed(2)}` : ""}`;
+      const top = x.main != null ? x.main : x.cmp;
+      return `<div class="bar" title="${esc(tip)}"><span class="bv">${top == null ? "" : esc(cur) + top.toFixed(2)}</span>
+        <div class="pair">${one(x.main, c[0])}${cmp ? one(x.cmp, c[1]) : ""}</div><span class="bl">${esc(lbl)}</span></div>`;
+    }).join("");
+    return `${legend}<div class="bars">${bars}</div>`;
+  }
+
   _costRow() {
+    if (this._compare()) return this._compareBlock();
     const today = this._config.cost_today, month = this._config.cost_month;
     if (!today && !month) return "";
     const c = esc(this._currency());
@@ -435,6 +518,8 @@ class Econet24HeatPumpCard extends HTMLElement {
       { unit: "°C", unitShort: "°", stepY: 1, h: 170 }) : "";
     const copSec = this._id("heat_delivered") && this._id("electricity_from_power")
       ? `<section><h2>Daily COP <span class="h-sub">last 7 days</span></h2>${this._dailyBars()}</section>` : "";
+    const costSec = this._config.cost_today
+      ? `<section class="wide"><h2>Cost per day <span class="h-sub">heat pump · last 7 days</span></h2>${this._costBars()}</section>` : "";
     const roomChartSec = roomChart ? `<section><h2>Rooms <span class="h-sub">last 24 h</span></h2>${roomChart}</section>` : "";
 
     const pair = (a, b) => (a && b ? `<div class="row2">${a}${b}</div>` : a || b || "");
@@ -442,7 +527,8 @@ class Econet24HeatPumpCard extends HTMLElement {
       ${heroParts.length ? `<div class="${heroCls}">${heroParts.join("")}</div>` : ""}
       ${pair(roomsSec, tariffSec)}
       ${temps ? `<section class="wide"><h2>Temperatures <span class="h-sub">last 24 h</span></h2>${temps}</section>` : ""}
-      ${pair(roomChartSec, copSec)}`;
+      ${pair(roomChartSec, copSec)}
+      ${costSec}`;
   }
 
   _dailyBars() {
@@ -840,6 +926,17 @@ h2 { margin:0; font-family:var(--serif); font-weight:500; font-size:21px; displa
 .bars { display:flex; align-items:flex-end; gap:10px; height:190px; padding-top:8px; }
 .bar { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; height:100%; gap:6px; }
 .bar i { width:100%; max-width:44px; border-radius:4px 4px 0 0; min-height:2px; }
+.pair { display:flex; align-items:flex-end; justify-content:center; gap:3px; width:100%; max-width:44px; flex:1; }
+.pair i { flex:1; border-radius:4px 4px 0 0; min-height:2px; }
+.cmp { display:flex; flex-direction:column; border-top:1px solid var(--line); padding-top:8px; margin-top:auto; }
+.cmp-r { display:grid; grid-template-columns:minmax(80px,1fr) 1fr 1fr; align-items:baseline; gap:4px 8px; font-size:14px; color:var(--ink2); padding:5px 0; }
+.cmp-r b { font-family:var(--serif); font-size:22px; font-weight:500; color:var(--ink); font-variant-numeric:tabular-nums; }
+.cmp-h { font-size:13px; color:var(--muted); padding-bottom:0; }
+.cmp-h span { display:inline-flex; align-items:center; gap:6px; }
+.cmp-h i { width:14px; height:3px; border-radius:2px; }
+.cmp-d { grid-column:2 / -1; font-size:12px; color:var(--muted); margin-top:-4px; }
+.cmp-rate { font-size:13px; color:var(--muted); padding-top:4px; }
+.cmp-rate b { color:var(--ink); font-weight:600; font-variant-numeric:tabular-nums; }
 .bv { font-size:13px; font-weight:600; font-variant-numeric:tabular-nums; }
 .bl { font-size:12px; color:var(--muted); }
 .banner { display:flex; align-items:center; gap:10px; background:var(--accent-soft); color:var(--ink); border-radius:14px; padding:12px 16px; font-size:14px; }
