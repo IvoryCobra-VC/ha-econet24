@@ -34,6 +34,7 @@ KNOWN_NAMES: dict[str, str] = {
     "lambdaSet": "Oxygen set level",
     "boilerPowerKW": "Boiler power",
     "fanPower": "Fan power",
+    "fanPowerExhaust": "Exhaust fan power",
     "fuelLevel": "Fuel level",
     "fuelStream": "Fuel stream",
     "mode": "Operating mode",
@@ -61,7 +62,7 @@ KNOWN_NAMES: dict[str, str] = {
 # Units whose value is a fixed-point number per the known boiler keys: [min, max, mult, div].
 KNOWN_UNITS: dict[str, str] = {
     **{k: "°C" for k in KNOWN_NAMES if "emp" in k},
-    "lambdaLevel": "%", "lambdaSet": "%", "fanPower": "%", "fuelLevel": "%",
+    "lambdaLevel": "%", "lambdaSet": "%", "fanPower": "%", "fanPowerExhaust": "%", "fuelLevel": "%",
     "boilerPowerKW": "kW",
 }
 
@@ -71,7 +72,10 @@ KNOWN_DIVISORS: dict[str, float] = {"lambdaLevel": 10}
 # Copies of other values that econet24 sends only for its schema picture.
 SKIP = re.compile(r"^(mx(S?T|W)[A-Z]|schema_no$|nmPa)")
 
-UNIT_ALIASES = {"sec.": "s", "l/min": "L/min", "m3/h": "m³/h", "barg": "bar"}
+UNIT_ALIASES = {"sec.": "s", "l/min": "L/min", "m3/h": "m³/h", "barg": "bar", "℃": "°C", "h.": "h"}
+
+# On/off outputs the boiler controllers send as 0/1 without labels.
+ON_OFF = re.compile(r"^daW")
 
 
 @dataclass
@@ -90,7 +94,8 @@ def _translate(tr: dict[str, str], key: Any) -> str | None:
     if not isinstance(key, str):
         return None
     text = tr.get(key)
-    return text.strip() if isinstance(text, str) and text.strip() else None
+    text = text.strip().rstrip(":").strip() if isinstance(text, str) else ""
+    return text or None
 
 
 def merge_translations(docs: list[Any], lang: str = "en") -> dict[str, str]:
@@ -158,8 +163,13 @@ def describe(cat: dict[str, Param], key: str) -> Param:
     if p is None and (m := re.fullmatch(r"r([0-9A-F]+)", key)):
         p = cat.get(m.group(1))  # in case get_defs keys the value without its "r"
     p = p or Param(key)
-    return Param(key, p.name or KNOWN_NAMES.get(key), p.unit or KNOWN_UNITS.get(key), p.kind,
-                 p.divisor or KNOWN_DIVISORS.get(key), p.labels)
+    # econet24's tiles give a set value and its reading the same name ("Room 1"), so the
+    # built-in names win for the keys they cover.
+    labels, kind = p.labels, p.kind
+    if not labels and ON_OFF.match(key):
+        labels, kind = {0: "OFF", 1: "ON"}, "radio"
+    return Param(key, KNOWN_NAMES.get(key) or p.name, p.unit or KNOWN_UNITS.get(key), kind,
+                 p.divisor or KNOWN_DIVISORS.get(key), labels)
 
 
 def wanted(key: str, value: Any) -> bool:
