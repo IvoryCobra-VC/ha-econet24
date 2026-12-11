@@ -15,14 +15,17 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
+from . import catalog
 from .api import Econet24AuthError, Econet24Client, Econet24Error
 from .const import (
     COMPRESSOR_ON_HZ,
+    CONF_DEVICE_TYPE,
     CONF_DEVICE_UID,
     CONF_SCAN_INTERVAL,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     SHORT_RUN_MINUTES,
+    SUPPORTED_TYPES,
     WATER_KJ_PER_L_K,
     WRITE_DEBOUNCE,
     WRITE_SETTLE,
@@ -174,6 +177,12 @@ class Econet24Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.last_write: str | None = None
         self.curve: tuple[str, dict[str, Any]] | None = None
         self._store: Store = Store(hass, STORE_VERSION, f"{DOMAIN}.{self.uid}")
+        # Models without a hand-made map run read-only, named from econet24's own definitions.
+        self.generic: bool = entry.data.get(CONF_DEVICE_TYPE) not in SUPPORTED_TYPES
+        self.catalog: dict[str, catalog.Param] = {}
+        self.scales: dict[str, float] = {}  # last getParm p.l.ro scale per key (it is sometimes missing)
+        self._defs_store: Store = Store(hass, STORE_VERSION, f"{DOMAIN}.{self.uid}.defs")
+        self._saved_defs: dict[str, Any] = {}
         self._pending: dict[str, Any] = {}
         self._write_lock = asyncio.Lock()
         self._tasks: set[asyncio.Task] = set()
@@ -181,6 +190,29 @@ class Econet24Coordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def async_load(self) -> None:
         if data := await self._store.async_load():
             self.derived.load(data)
+        if self.generic:
+            await self._load_catalog()
+
+    async def _load_catalog(self) -> None:
+        """Fetch get_defs and its translations; fall back to the last saved copy."""
+        saved = await self._defs_store.async_load() or {}
+        self.scales = dict(saved.get("scales") or {})
+        try:
+            defs = await self.client.definitions(self.uid)
+            docs = [await self.client.translations(src) for src in defs.get("tr_src") or []
+                    if isinstance(src, str)]
+            saved = {"defs": defs, "tr": catalog.merge_translations(docs), "scales": self.scales}
+            await self._defs_store.async_save(saved)
+        except Econet24AuthError:
+            raise
+        except Econet24Error as err:
+            _LOGGER.warning("Could not read econet24 parameter definitions (%s); %s", err,
+                            "using the saved copy" if saved.get("defs") else "values may be unnamed")
+        self._saved_defs = saved
+        self.catalog = catalog.build(saved.get("defs"), saved.get("tr") or {})
+
+    def _defs_data(self) -> dict[str, Any]:
+        return {**self._saved_defs, "scales": self.scales}
 
     async def _async_update_data(self) -> dict[str, Any]:
         try:
@@ -190,6 +222,19 @@ class Econet24Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         except Econet24Error as err:
             raise UpdateFailed(str(err)) from err
         pro = p.get("pro") or {}
+        if self.generic:
+            if not pro:
+                raise UpdateFailed("econet24 returned no values")
+            lro = (p.get("l") or {}).get("ro") or {}
+            changed = False
+            for key in pro:
+                div = catalog.scale_of(lro, key)
+                if div is not None and self.scales.get(key) != div:
+                    self.scales[key] = div
+                    changed = True
+            if changed:
+                self._defs_store.async_delay_save(self._defs_data, 60)
+            return {"pro": pro, "prw": p.get("prw") or {}}
         self.derived.update(pro)
         self._store.async_delay_save(self.derived.as_store, 120)
         return {"pro": pro, "prw": p.get("prw") or {}}

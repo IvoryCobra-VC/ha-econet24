@@ -95,6 +95,21 @@ class Econet24Client:
             self._cfg_hash[uid] = p["h"]
         return p
 
+    async def definitions(self, uid: str) -> dict[str, Any]:
+        """The web UI's parameter definitions: p.ro/p.rw types, units and scales, d items, tr_src."""
+        data = await self._get_json("/aweb/f/cfg/v2/get_defs", {"uid": uid})
+        if not isinstance(data, dict):
+            raise Econet24Error("get_defs returned no definitions")
+        return data
+
+    async def translations(self, src: str, lang: str = "en") -> dict[str, Any]:
+        """One translation file named in get_defs' tr_src, as {lang: {key: text}}."""
+        name = src.replace("${lang}", lang)
+        if "/" in name or ".." in name:
+            raise Econet24Error(f"unexpected translation file name {name[:60]}")
+        data = await self._get_json(f"/aweb/f/cfg/v2/getTrans/{name}")
+        return data if isinstance(data, dict) else {}
+
     async def write(self, uid: str, key: str, value: Any) -> None:
         """Queue a settings change. The controller applies it in ~20 s."""
         if uid not in self._cfg_hash:

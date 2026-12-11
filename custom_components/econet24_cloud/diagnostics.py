@@ -23,4 +23,8 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: Econet2
         "prw": coord.data.get("prw"),
         "derived": coord.derived.as_store(),
         "curve": coord.curve,
+        "generic": coord.generic,
+        "scales": coord.scales,
+        "catalog": {k: [p.name, p.unit, p.kind, p.divisor, p.labels]
+                    for k, p in coord.catalog.items()},
     }

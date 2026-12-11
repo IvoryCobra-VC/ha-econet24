@@ -28,6 +28,8 @@ from .coordinator import Econet24Coordinator
 _LOGGER = logging.getLogger(__name__)
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.NUMBER, Platform.SELECT,
              Platform.SENSOR, Platform.TEXT]
+# Models without a hand-made map: read-only sensors, never any writes.
+GENERIC_PLATFORMS = [Platform.SENSOR]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 type Econet24ConfigEntry = ConfigEntry[Econet24Coordinator]
@@ -79,12 +81,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: Econet24ConfigEntry) -> 
         raise ConfigEntryNotReady(f"device {uid[-6:]} is not on this econet24 account")
 
     coordinator = Econet24Coordinator(hass, entry, client, device)
-    await coordinator.async_load()
+    try:
+        await coordinator.async_load()
+    except Econet24AuthError as err:
+        raise ConfigEntryAuthFailed(str(err)) from err
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
 
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    await hass.config_entries.async_forward_entry_setups(entry, _platforms(coordinator))
     entry.async_on_unload(entry.add_update_listener(_async_reload))
+    if coordinator.generic:
+        return True
 
     async def _run_recommender(_now=None) -> None:
         try:
@@ -99,10 +106,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: Econet24ConfigEntry) -> 
     return True
 
 
+def _platforms(coordinator: Econet24Coordinator) -> list[Platform]:
+    return GENERIC_PLATFORMS if coordinator.generic else PLATFORMS
+
+
 async def _async_reload(hass: HomeAssistant, entry: Econet24ConfigEntry) -> None:
     await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: Econet24ConfigEntry) -> bool:
-    await entry.runtime_data.async_save()
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    coordinator = entry.runtime_data
+    if not coordinator.generic:
+        await coordinator.async_save()
+    return await hass.config_entries.async_unload_platforms(entry, _platforms(coordinator))

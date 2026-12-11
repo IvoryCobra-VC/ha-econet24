@@ -10,7 +10,7 @@
         }
       },
       "device": {
-        "title": "Choose the heat pump",
+        "title": "Choose the device",
         "data": {
           "uid": "Device"
         }
@@ -21,17 +21,20 @@
           "username": "Email",
           "password": "Password"
         }
+      },
+      "generic": {
+        "title": "Read-only support (experimental)",
+        "description": "This integration was built and tested on ecoMAX360i heat pumps. Your {type} has no tested map yet, so it will be added read-only: every value econet24 reports becomes a sensor, named with econet24's own labels. Nothing is ever written to the controller. Values econet24 does not name are added disabled. If something looks wrong, please report it on the GitHub issue tracker with the integration's diagnostics."
       }
     },
     "error": {
       "invalid_auth": "econet24 rejected the email or password.",
       "cannot_connect": "Could not reach econet24.com.",
-      "device_missing": "This account no longer has the heat pump that was set up."
+      "device_missing": "This account no longer has the device that was set up."
     },
     "abort": {
-      "already_configured": "This heat pump is already set up.",
+      "already_configured": "This device is already set up.",
       "no_devices": "There are no devices on this econet24 account.",
-      "unsupported": "Only ecoMAX360i heat pumps are supported so far. This account has: {types}. Please open an issue so the model can be added.",
       "reauth_successful": "Signed in again."
     }
   },

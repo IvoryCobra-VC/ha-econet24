@@ -6,11 +6,11 @@ from dataclasses import dataclass
 from typing import Any
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
-from homeassistant.const import EntityCategory, UnitOfEnergy, UnitOfPower
+from homeassistant.const import EntityCategory, UnitOfEnergy, UnitOfPower, UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from . import Econet24ConfigEntry
+from . import Econet24ConfigEntry, catalog
 from .const import SENSORS, SensorKey
 from .coordinator import Derived, Econet24Coordinator
 from .entity import Econet24Entity
@@ -20,6 +20,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: Econet24ConfigEntry,
                             async_add_entities: AddEntitiesCallback) -> None:
     coord = entry.runtime_data
     pro = coord.data["pro"]
+    if coord.generic:
+        async_add_entities(GenericSensor(coord, catalog.describe(coord.catalog, key))
+                           for key, value in pro.items() if catalog.wanted(key, value))
+        return
     entities: list[SensorEntity] = [RawSensor(coord, s) for s in SENSORS if s.key in pro]
     entities += [DerivedSensor(coord, d) for d in DERIVED if all(k in pro for k in d.needs)]
     entities += [CurveSensor(coord), LastWriteSensor(coord)]
@@ -135,3 +139,56 @@ class LastWriteSensor(Econet24Entity, SensorEntity):
     @property
     def native_value(self) -> str | None:
         return self.coordinator.last_write
+
+
+# Units econet24 uses -> (device class, state class). Others get no device class.
+GENERIC_UNITS: dict[str, tuple[SensorDeviceClass | None, SensorStateClass | None]] = {
+    UnitOfTemperature.CELSIUS: (SensorDeviceClass.TEMPERATURE, SensorStateClass.MEASUREMENT),
+    "K": (None, SensorStateClass.MEASUREMENT),
+    "%": (None, SensorStateClass.MEASUREMENT),
+    "kW": (SensorDeviceClass.POWER, SensorStateClass.MEASUREMENT),
+    "W": (SensorDeviceClass.POWER, SensorStateClass.MEASUREMENT),
+    "kWh": (SensorDeviceClass.ENERGY, SensorStateClass.TOTAL_INCREASING),
+    "bar": (SensorDeviceClass.PRESSURE, SensorStateClass.MEASUREMENT),
+    "Pa": (SensorDeviceClass.PRESSURE, SensorStateClass.MEASUREMENT),
+    "Hz": (SensorDeviceClass.FREQUENCY, SensorStateClass.MEASUREMENT),
+    "A": (SensorDeviceClass.CURRENT, SensorStateClass.MEASUREMENT),
+    "V": (SensorDeviceClass.VOLTAGE, SensorStateClass.MEASUREMENT),
+    "rpm": (None, SensorStateClass.MEASUREMENT),
+}
+
+
+class GenericSensor(Econet24Entity, SensorEntity):
+    """A live value from a model without a hand-made map, named by econet24's own definitions.
+
+    Values econet24 does not name are created disabled, under their raw key.
+    """
+
+    def __init__(self, coord: Econet24Coordinator, param: catalog.Param) -> None:
+        super().__init__(coord, None)
+        self.param = param
+        self._attr_unique_id = f"{coord.uid}_p_{param.key}"
+        self._attr_name = param.name or f"Parameter {param.key}"
+        self._attr_entity_registry_enabled_default = param.name is not None
+        self._attr_extra_state_attributes = {"econet24_key": param.key}
+        if param.kind == "radio" and param.labels:
+            self._attr_device_class = SensorDeviceClass.ENUM
+            self._attr_options = list(dict.fromkeys(param.labels.values()))
+        elif param.kind == "string":
+            self._attr_entity_category = EntityCategory.DIAGNOSTIC
+        else:
+            self._attr_native_unit_of_measurement = param.unit
+            self._attr_device_class, self._attr_state_class = GENERIC_UNITS.get(
+                param.unit, (None, SensorStateClass.MEASUREMENT))
+
+    @property
+    def native_value(self) -> Any:
+        v = self.pro.get(self.param.key)
+        if v is None:
+            return None
+        if self._attr_device_class == SensorDeviceClass.ENUM:
+            return self.param.labels.get(v)
+        if self.param.kind == "string" or not isinstance(v, (int, float)):
+            return str(v)[:255]
+        div = self.coordinator.scales.get(self.param.key) or self.param.divisor
+        return catalog.scaled(v, div)

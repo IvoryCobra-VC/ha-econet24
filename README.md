@@ -369,7 +369,15 @@ Open **Settings → Devices & services → econet24 Cloud → Configure**.
 
 Other **ecoMAX360i-based** heat pumps should work. Entities are only created for the parameters your controller reports.
 
-Other Plum controllers, such as ecoMAX pellet boilers, use different parameter numbers, so setup refuses them for now and tells you the model it found. To help add one, [open an issue](https://github.com/IvoryCobra-VC/ha-econet24/issues) and attach **Download diagnostics** from the device page, or the raw `getParm` output. Credentials, the device ID and the address are redacted.
+### Other Plum controllers (read-only, experimental)
+
+Other ecoMAX controllers, such as wood-gasification and pellet boilers, use different parameters. Setup now accepts them after a confirmation step, in a **read-only** mode:
+
+- Every value econet24 reports becomes a sensor, named and scaled with econet24's own definitions (the same `get_defs` and translation files its website uses). Values econet24 does not name are added disabled, under their raw key.
+- **Nothing is ever written to the controller.** There are no controls, schedules or derived energy/COP sensors.
+- Only tested so far against data from an ecoMAX860D3-HB ([#1](https://github.com/IvoryCobra-VC/ha-econet24/issues/1)).
+
+If a value is missing, misnamed or scaled wrongly, [open an issue](https://github.com/IvoryCobra-VC/ha-econet24/issues) and attach **Download diagnostics** from the device page. Credentials, the device ID and the address are redacted.
 
 ---
 
@@ -399,9 +407,9 @@ Sign in at [econet24.com](https://www.econet24.com) in a browser with the same d
 </details>
 
 <details>
-<summary><b>"Only ecoMAX360i heat pumps are supported so far"</b></summary>
+<summary><b>My boiler's readings look 10× or 100× off</b></summary>
 
-Your account has a different Plum controller. Please [open an issue](https://github.com/IvoryCobra-VC/ha-econet24/issues) with the model the message names, and diagnostics or `getParm` output if you can get them.
+econet24 sends each value's scale with the reading, but sometimes leaves it out. The integration keeps the last scale it saw, so a freshly added device can show a raw value for a minute or two. If it stays wrong, please open an issue with diagnostics.
 
 </details>
 

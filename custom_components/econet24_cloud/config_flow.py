@@ -43,6 +43,7 @@ class Econet24ConfigFlow(ConfigFlow, domain=DOMAIN):
     def __init__(self) -> None:
         self._login: dict[str, str] = {}
         self._devices: list[dict[str, Any]] = []
+        self._chosen: dict[str, Any] = {}
 
     async def _fetch_devices(self, user_input: dict[str, str]) -> str | None:
         session = async_create_clientsession(self.hass, cookie_jar=aiohttp.CookieJar())
@@ -62,35 +63,43 @@ class Econet24ConfigFlow(ConfigFlow, domain=DOMAIN):
                 errors["base"] = err
             else:
                 self._login = user_input
-                supported = [d for d in self._devices if d.get("type") in SUPPORTED_TYPES]
                 if not self._devices:
                     return self.async_abort(reason="no_devices")
-                if not supported:
-                    return self.async_abort(
-                        reason="unsupported",
-                        description_placeholders={"types": ", ".join(
-                            sorted({str(d.get("type")) for d in self._devices}))})
-                self._devices = supported
-                if len(supported) == 1:
-                    return await self._create(supported[0])
+                if len(self._devices) == 1:
+                    return await self._choose(self._devices[0])
                 return await self.async_step_device()
         return self.async_show_form(step_id="user", data_schema=LOGIN_SCHEMA, errors=errors)
 
     async def async_step_device(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
             dev = next(d for d in self._devices if d["uid"] == user_input[CONF_DEVICE_UID])
-            return await self._create(dev)
+            return await self._choose(dev)
         options = [selector.SelectOptionDict(value=d["uid"], label=f"{d.get('type')} …{d['uid'][-6:]}")
                    for d in self._devices]
         return self.async_show_form(step_id="device", data_schema=vol.Schema({
             vol.Required(CONF_DEVICE_UID): selector.SelectSelector(
                 selector.SelectSelectorConfig(options=options))}))
 
+    async def _choose(self, dev: dict[str, Any]) -> ConfigFlowResult:
+        await self.async_set_unique_id(dev["uid"])
+        self._abort_if_unique_id_configured()
+        if dev.get("type") in SUPPORTED_TYPES:
+            return await self._create(dev)
+        self._chosen = dev
+        return await self.async_step_generic()
+
+    async def async_step_generic(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Models without a hand-made map: confirm read-only, experimental support."""
+        if user_input is not None:
+            return await self._create(self._chosen)
+        return self.async_show_form(step_id="generic", data_schema=vol.Schema({}),
+                                    description_placeholders={"type": str(self._chosen.get("type"))})
+
     async def _create(self, dev: dict[str, Any]) -> ConfigFlowResult:
         await self.async_set_unique_id(dev["uid"])
         self._abort_if_unique_id_configured()
         return self.async_create_entry(
-            title=f"{dev.get('type', 'Heat pump')} …{dev['uid'][-6:]}",
+            title=f"{dev.get('type') or 'econet24 device'} …{dev['uid'][-6:]}",
             data={**self._login, CONF_DEVICE_UID: dev["uid"], CONF_DEVICE_TYPE: dev.get("type")})
 
     async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
