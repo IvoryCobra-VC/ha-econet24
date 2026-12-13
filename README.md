@@ -156,7 +156,7 @@ actions:
 | Category | What you get |
 |---|---|
 | **🌡️ Live values** | Outdoor, flow and return temperatures (0.1 °C), cylinder, compressor Hz, fan, electrical power, flow rate, pressure, 3-way valve, pumps, demand, work state, firmware |
-| **🎛️ Controls** | Heat pump, season, circuit 1 and hot water modes; day and night room temperatures; fixed flow temperature; hysteresis settings; cylinder target; daily hot water schedule; hot water boost |
+| **🎛️ Controls** | Heat pump, season, circuit 1, circuit 2 and hot water modes; day and night room temperatures; fixed flow temperature; heating curve and shift; hysteresis settings; cylinder target; daily hot water schedule; hot water boost |
 | **📊 Measured efficiency** | Electricity used (from power × time), heat output and heat delivered (from flow × ΔT), live COP, COP today, SCOP |
 | **🔁 Cycling stats** | Compressor starts today and in the last hour, short runs today, compressor-running binary sensor |
 | **📈 Weather curve recommender** | Daily analysis of 14 days of history, telling you the flow temperatures your house needs |
@@ -239,12 +239,16 @@ Their totals are saved, so they continue across restarts.
 | Circuit 1 night temperature | number | 10–35 °C, step 0.1 |
 | Fixed flow temperature | number | 24–75 °C, step 1 |
 | Circuit 1 hysteresis | number | 0–5 °C, step 0.1 |
+| Circuit 1 heating curve | number | 0–4, step 0.1 |
+| Circuit 1 curve shift | number | −20 to +20 °C, step 1 |
 | Hot water target | number | 35–65 °C, step 1 |
 | Hot water hysteresis | number | 5–18 °C, step 1 |
 | Hot water schedule (every day) | text | e.g. `02:00-05:00` or `02:00-05:00,13:00-15:00` |
 | Hot water boost | button | |
 | Compressor running | binary sensor | |
 | Hot water boost active | binary sensor | |
+
+**Circuit 2.** If your controller has a second heating circuit (for example underfloor heating downstairs), you also get `Circuit 2 mode`, day, night and fixed flow temperatures, hysteresis, heating curve and curve shift, plus the sensors `Circuit 2 temperature`, `Circuit 2 preset temperature`, `Circuit 2 calculated flow temperature`, `Circuit 2 pump` and `Circuit 2 mixer valve`. They only appear when circuit 2 is set up on the controller. Each controller shows only the settings that apply to its circuit type, so some may be missing.
 
 **Hot water schedule format:** comma-separated `HH:MM-HH:MM` windows on the hour or half hour. The same windows apply to every day. A window can't cross midnight, so split it in two (`22:00-24:00,00:00-02:00`). Use `none` for no windows. If the controller holds different schedules on different days, the entity shows `custom` until you set it.
 

@@ -15,12 +15,19 @@ from .entity import Econet24Entity
 async def async_setup_entry(hass: HomeAssistant, entry: Econet24ConfigEntry,
                             async_add_entities: AddEntitiesCallback) -> None:
     coord = entry.runtime_data
-    async_add_entities(SettingNumber(coord, n) for n in NUMBERS if n.key in coord.data["prw"])
+    prw = coord.data["prw"]
+    seen: set[str] = set()
+    entities = []
+    for n in NUMBERS:
+        # Alternative keys share a tkey (curve per circuit type); keep the first present.
+        if n.key in prw and n.tkey not in seen:
+            seen.add(n.tkey)
+            entities.append(SettingNumber(coord, n))
+    async_add_entities(entities)
 
 
 class SettingNumber(Econet24Entity, NumberEntity):
     _attr_mode = NumberMode.BOX
-    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
 
     def __init__(self, coord: Econet24Coordinator, spec: NumberKey) -> None:
         super().__init__(coord, spec.tkey)
@@ -28,8 +35,10 @@ class SettingNumber(Econet24Entity, NumberEntity):
         self._attr_native_min_value = spec.min
         self._attr_native_max_value = spec.max
         self._attr_native_step = spec.step
-        # hysteresis is a temperature difference, not a temperature
-        if "hysteresis" not in spec.tkey:
+        self._attr_native_unit_of_measurement = (
+            UnitOfTemperature.CELSIUS if spec.unit == "°C" else spec.unit)
+        # hysteresis and shift are temperature differences, not temperatures
+        if spec.unit == "°C" and not any(w in spec.tkey for w in ("hysteresis", "shift")):
             self._attr_device_class = NumberDeviceClass.TEMPERATURE
 
     @property

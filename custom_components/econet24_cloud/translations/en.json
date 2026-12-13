@@ -221,6 +221,28 @@
       },
       "last_write": {
         "name": "Last settings change"
+      },
+      "circuit1_calculated_temp": {
+        "name": "Circuit 1 calculated flow temperature"
+      },
+      "circuit2_temp": {
+        "name": "Circuit 2 temperature"
+      },
+      "circuit2_preset_temp": {
+        "name": "Circuit 2 preset temperature"
+      },
+      "circuit2_calculated_temp": {
+        "name": "Circuit 2 calculated flow temperature"
+      },
+      "circuit2_pump": {
+        "name": "Circuit 2 pump",
+        "state": {
+          "off": "Off",
+          "on": "On"
+        }
+      },
+      "circuit2_mixer_valve": {
+        "name": "Circuit 2 mixer valve"
       }
     },
     "select": {
@@ -256,6 +278,15 @@
           "on": "On",
           "schedule": "Schedule"
         }
+      },
+      "circuit2_mode": {
+        "name": "Circuit 2 mode",
+        "state": {
+          "schedule": "Schedule",
+          "off": "Off",
+          "day": "Day",
+          "night": "Night"
+        }
       }
     },
     "number": {
@@ -276,6 +307,30 @@
       },
       "dhw_hysteresis": {
         "name": "Hot water hysteresis"
+      },
+      "circuit1_curve": {
+        "name": "Circuit 1 heating curve"
+      },
+      "circuit1_curve_shift": {
+        "name": "Circuit 1 curve shift"
+      },
+      "circuit2_day_temp": {
+        "name": "Circuit 2 day temperature"
+      },
+      "circuit2_night_temp": {
+        "name": "Circuit 2 night temperature"
+      },
+      "circuit2_fixed_flow_temp": {
+        "name": "Circuit 2 fixed flow temperature"
+      },
+      "circuit2_hysteresis": {
+        "name": "Circuit 2 hysteresis"
+      },
+      "circuit2_curve": {
+        "name": "Circuit 2 heating curve"
+      },
+      "circuit2_curve_shift": {
+        "name": "Circuit 2 curve shift"
       }
     },
     "text": {

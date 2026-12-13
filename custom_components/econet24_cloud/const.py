@@ -49,6 +49,9 @@ class SensorKey:
     options: dict[int, str] | None = None
     diagnostic: bool = False
     enabled: bool = True
+    # Only create the entity when this p.prw key exists, e.g. circuit 2 values are
+    # reported (as 0) even on controllers where circuit 2 is not set up.
+    requires: str | None = None
 
 
 # Read-only live values (p.pro).
@@ -86,6 +89,14 @@ SENSORS: tuple[SensorKey, ...] = (
     SensorKey("E", "main_pump", None, "enum", None, 1, {0: "on", 1: "off"}),
     SensorKey("1C", "pump", None, "enum", None, 1, {0: "off", 1: "on"}),
     SensorKey("1D", "thermostat_signal", None, "enum", None, 1, {0: "no_heat", 1: "heat"}),
+    SensorKey("F6", "circuit1_calculated_temp", "°C", "temperature", "measurement", 10),
+    # Circuit 2 (mixed circuit, e.g. underfloor). Keys from get_defs menu "Circuit 2".
+    SensorKey("20", "circuit2_temp", "°C", "temperature", "measurement", 10, requires="1C"),
+    SensorKey("21", "circuit2_preset_temp", "°C", "temperature", "measurement", 1, requires="1C"),
+    SensorKey("FB", "circuit2_calculated_temp", "°C", "temperature", "measurement", 10,
+              requires="1C"),
+    SensorKey("22", "circuit2_pump", None, "enum", None, 1, {0: "off", 1: "on"}, requires="1C"),
+    SensorKey("24", "circuit2_mixer_valve", "%", None, "measurement", 10, requires="1C"),
     SensorKey("3", "hydraulic_scheme", None, "enum", None, 1,
               {0: "direct", 1: "buffer", 2: "low_loss_header"}, diagnostic=True),
     SensorKey("4D", "controller_fw", divisor=None, diagnostic=True),
@@ -104,6 +115,7 @@ SELECTS: tuple[SelectKey, ...] = (
     SelectKey("E", "hp_mode", {0: "off", 1: "on", 2: "schedule"}),
     SelectKey("D", "season_mode", {0: "winter", 1: "auto", 2: "summer"}),
     SelectKey("13", "circuit1_mode", {0: "schedule", 1: "off", 2: "day", 3: "night"}),
+    SelectKey("1C", "circuit2_mode", {0: "schedule", 1: "off", 2: "day", 3: "night"}),
     SelectKey("32", "dhw_mode", {0: "off", 1: "on", 2: "schedule"}),
 )
 
@@ -116,6 +128,7 @@ class NumberKey:
     max: float
     step: float
     divisor: int
+    unit: str | None = "°C"
 
 
 NUMBERS: tuple[NumberKey, ...] = (
@@ -123,6 +136,19 @@ NUMBERS: tuple[NumberKey, ...] = (
     NumberKey("15", "circuit1_night_temp", 10, 35, 0.1, 10),
     NumberKey("11", "fixed_flow_temp", 24, 75, 1, 1),
     NumberKey("12", "circuit1_hysteresis", 0, 5, 0.1, 10),
+    # Weather compensation. The controller shows one of the curve keys depending on the
+    # circuit type, so only the one present in p.prw becomes an entity.
+    NumberKey("16", "circuit1_curve", 0, 4, 0.1, 10, None),
+    NumberKey("17", "circuit1_curve", 0, 4, 0.1, 10, None),
+    NumberKey("18", "circuit1_curve_shift", -20, 20, 1, 1),
+    NumberKey("1D", "circuit2_day_temp", 10, 35, 0.1, 10),
+    NumberKey("1E", "circuit2_night_temp", 10, 35, 0.1, 10),
+    NumberKey("1A", "circuit2_fixed_flow_temp", 24, 75, 1, 1),
+    NumberKey("1B", "circuit2_hysteresis", 0, 5, 0.1, 10),
+    NumberKey("1F", "circuit2_curve", 0, 4, 0.1, 10, None),
+    NumberKey("20", "circuit2_curve", 0, 4, 0.1, 10, None),
+    NumberKey("21", "circuit2_curve", 0, 4, 0.1, 10, None),
+    NumberKey("22", "circuit2_curve_shift", -20, 20, 1, 1),
     NumberKey("2E", "dhw_target", 35, 65, 1, 1),
     NumberKey("2F", "dhw_hysteresis", 5, 18, 1, 1),
 )

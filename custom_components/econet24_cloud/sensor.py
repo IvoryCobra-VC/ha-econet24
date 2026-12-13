@@ -20,7 +20,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: Econet24ConfigEntry,
                             async_add_entities: AddEntitiesCallback) -> None:
     coord = entry.runtime_data
     pro = coord.data["pro"]
-    entities: list[SensorEntity] = [RawSensor(coord, s) for s in SENSORS if s.key in pro]
+    entities: list[SensorEntity] = [
+        RawSensor(coord, s) for s in SENSORS
+        if s.key in pro and (s.requires is None or s.requires in coord.data["prw"])
+    ]
     entities += [DerivedSensor(coord, d) for d in DERIVED if all(k in pro for k in d.needs)]
     entities += [CurveSensor(coord), LastWriteSensor(coord)]
     async_add_entities(entities)
