@@ -3,7 +3,7 @@
 # econet24 Cloud for Home Assistant
 
 <p align="center">
-  <a href="https://hacs.xyz"><img src="https://img.shields.io/badge/HACS-Default-41BDF5.svg" alt="HACS Default"></a>
+  <a href="https://my.home-assistant.io/redirect/marketplace_repository/?owner=IvoryCobra-VC&repository=ha-econet24&category=integration"><img src="https://img.shields.io/badge/Marketplace-default-41BDF5.svg" alt="In the Home Assistant Marketplace"></a>
   <img src="https://img.shields.io/github/v/release/IvoryCobra-VC/ha-econet24?label=version" alt="Latest release">
   <img src="https://img.shields.io/badge/Home%20Assistant-2025.1%2B-03a9f4?logo=homeassistant&logoColor=white" alt="Home Assistant 2025.1+">
   <img src="https://img.shields.io/badge/IoT%20class-cloud%20polling-orange" alt="Cloud polling">
@@ -65,12 +65,14 @@ The econet24 website and app still reach the controller through Plum's cloud, us
 - An **econet24.com** account that can see your heat pump: the account you use in the econet24 app
 - A Plum **ecoMAX360i** controller with an ecoNET300 module online
 
-### Install with HACS (recommended)
+### Install from the Marketplace (recommended)
 
-[![Open your Home Assistant instance and open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=IvoryCobra-VC&repository=ha-econet24&category=integration)
+[![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=IvoryCobra-VC&repository=ha-econet24&category=integration)
 
-1. In HACS, search for **econet24 Cloud** and click **Download**. The button above opens it for you.
+1. In Home Assistant go to **Settings → Marketplace**, search for **econet24 Cloud** and click **Download**. The button above opens it for you.
 2. **Restart Home Assistant.**
+
+On Home Assistant older than 2026.11, do the same in **HACS**: search for **econet24 Cloud** and click **Download**.
 
 ### Manual install
 
@@ -483,7 +485,7 @@ MIT. See [LICENSE](LICENSE).
 
 ## 🙏 Acknowledgments
 
-- **[Home Assistant](https://www.home-assistant.io/)** and **[HACS](https://hacs.xyz/)**
+- **[Home Assistant](https://www.home-assistant.io/)** and **[HACS](https://hacs.xyz/)** (the Marketplace)
 - **[jontofront/ecoNET-300-Home-Assistant-Integration](https://github.com/jontofront/ecoNET-300-Home-Assistant-Integration)**, for years of local ecoNET300 support and for documenting the 3.23 change
 - **[LeeNuss/econext-gateway](https://github.com/LeeNuss/econext-gateway)**, the local RS485 alternative
 - Built with **[Claude Code](https://claude.com/claude-code)**

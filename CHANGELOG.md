@@ -18,7 +18,7 @@
 - The card URL is versioned by its content hash, so browsers pick up card updates without a cache clear.
 
 ## 0.1.2 (2026-12-06)
-- Brand icon (`brand/icon.png`) for the Home Assistant Marketplace and the integrations page.
+- Brand icon (`brand/icon.png`) for the Marketplace and the integrations page.
 - Manifest categories (heat pumps, water heaters, energy monitoring) and `cloud` connectivity.
 - Removed `strings.json`; translations ship in `translations/en.json` only.
 - Full README: install, entities, card, weather curve recommender, services, FAQ.
