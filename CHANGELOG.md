@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+- Card: a tariff band `color` from the card config is only used if it is a valid CSS colour,
+  and is escaped (it could otherwise inject markup into the dashboard).
+- The weather curve recommender now resamples and fits the 14 days of history in the
+  executor, not on the event loop.
+- Request timeouts to econet24 are handled like other connection errors: setup retries,
+  the config flow shows "cannot connect", and a timed-out write is reported as failed.
+
 ## 0.1.3 (2026-12-14)
 - Circuit 2 (second heating circuit, e.g. underfloor): mode, day/night/fixed flow temperatures,
   hysteresis, heating curve and shift, plus its temperature, preset and calculated flow

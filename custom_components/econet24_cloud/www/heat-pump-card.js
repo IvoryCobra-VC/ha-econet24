@@ -308,7 +308,7 @@ class Econet24HeatPumpCard extends HTMLElement {
     const base = bands.find((b) => !b.timed);
     const pal = this._colours();
     for (const b of bands) {
-      if (b.color) { b.bg = b.color; continue; }
+      if (b.color && CSS.supports("color", String(b.color))) { b.bg = esc(b.color); continue; }
       if (!b.timed) { b.bg = "var(--off)"; continue; }
       const ref = base && base.rate != null ? base.rate : null;
       if (ref != null && b.rate != null && b.rate < ref) b.bg = "var(--super)";

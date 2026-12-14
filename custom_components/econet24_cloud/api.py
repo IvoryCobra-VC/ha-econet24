@@ -58,7 +58,7 @@ class Econet24Client:
                     raise Econet24Error(f"login HTTP {r.status}")
                 if "/login" in str(r.url):
                     raise Econet24AuthError("econet24 rejected the username or password")
-        except aiohttp.ClientError as err:
+        except (aiohttp.ClientError, TimeoutError) as err:
             raise Econet24Error(f"login failed: {err}") from err
         self._logged_in = True
 
@@ -72,7 +72,7 @@ class Econet24Client:
                     if r.status == 200 and "json" in r.headers.get("content-type", ""):
                         return await r.json()
                     status = r.status
-            except aiohttp.ClientError as err:
+            except (aiohttp.ClientError, TimeoutError) as err:
                 raise Econet24Error(f"{path}: {err}") from err
             # Expired session redirects to the login page (HTML); log in again once.
             self._logged_in = False
@@ -108,7 +108,7 @@ class Econet24Client:
             ) as r:
                 txt = await r.text()
                 status = r.status
-        except aiohttp.ClientError as err:
+        except (aiohttp.ClientError, TimeoutError) as err:
             raise Econet24Error(f"write {key}: {err}") from err
         try:
             mods = json.loads(txt).get("mods", {})

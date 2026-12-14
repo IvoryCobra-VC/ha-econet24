@@ -108,7 +108,17 @@ async def async_run(hass: HomeAssistant, entry: ConfigEntry) -> tuple[str, dict[
     ents = [e for e in [e_out, e_flow, e_ret, e_flow_i, e_ret_i, e_valve, e_comp, stove_e, *rooms_e] if e]
     raw = await get_instance(hass).async_add_executor_job(
         history.get_significant_states, hass, start, end, ents, None, True, False, False, True)
-    t0, t1 = start.timestamp(), end.timestamp()
+    return await hass.async_add_executor_job(
+        _analyse, raw, start.timestamp(), end.timestamp(), ents, target, rooms_e, stove_e,
+        e_out, e_flow, e_ret, e_flow_i, e_ret_i, e_valve, e_comp)
+
+
+def _analyse(
+    raw: dict[str, list[Any]], t0: float, t1: float, ents: list[str], target: float,
+    rooms_e: list[str], stove_e: str | None, e_out: str, e_flow: str | None, e_ret: str | None,
+    e_flow_i: str | None, e_ret_i: str | None, e_valve: str, e_comp: str,
+) -> tuple[str, dict[str, Any]]:
+    """Resample the history and fit the curve. CPU-bound: runs in the executor."""
     g = {e: _grid(_points(raw.get(e, [])), t0, t1, numeric=(e != e_valve)) for e in ents}
     empty = [None] * len(g[e_out])
     per_hour = 3600 // STEP
