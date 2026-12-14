@@ -1,7 +1,7 @@
 # Changelog
 
-## Unreleased
-- Card: a tariff band `color` from the card config is only used if it is a valid CSS colour,
+## 0.1.4 (2026-12-14)
+- Card 1.1.1: a tariff band `color` from the card config is only used if it is a valid CSS colour,
   and is escaped (it could otherwise inject markup into the dashboard).
 - The weather curve recommender now resamples and fits the 14 days of history in the
   executor, not on the event loop.

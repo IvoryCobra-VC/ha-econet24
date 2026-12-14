@@ -4,7 +4,7 @@
 // Entities are discovered from the entity registry by translation key: no entity ids to configure.
 // Single file, no dependencies, no build step.
 
-const CARD_VERSION = "1.1.0";
+const CARD_VERSION = "1.1.1";
 const PLATFORM = "econet24_cloud";
 
 // Series colours, validated on the panel surface in each mode.
