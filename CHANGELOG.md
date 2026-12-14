@@ -1,11 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.1.3 (2026-12-14)
 - Circuit 2 (second heating circuit, e.g. underfloor): mode, day/night/fixed flow temperatures,
   hysteresis, heating curve and shift, plus its temperature, preset and calculated flow
   temperature, pump and mixer valve. Only created when the controller has circuit 2 set up
   (thanks @plawrence14, #3).
 - Heating curve and curve shift for circuit 1, and circuit 1 calculated flow temperature.
+- Card 1.1.0: compare running costs against a second tariff, and a Cost per day chart.
+- The card URL is versioned by its content hash, so browsers pick up card updates without a cache clear.
 
 ## 0.1.2 (2026-12-06)
 - Brand icon (`brand/icon.png`) for the Home Assistant Marketplace and the integrations page.
