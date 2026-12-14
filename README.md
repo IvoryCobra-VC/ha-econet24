@@ -3,8 +3,8 @@
 # econet24 Cloud for Home Assistant
 
 <p align="center">
-  <a href="https://hacs.xyz"><img src="https://img.shields.io/badge/HACS-Custom-41BDF5.svg" alt="HACS Custom"></a>
-  <img src="https://img.shields.io/badge/version-0.1.2-blue" alt="Version 0.1.2">
+  <a href="https://hacs.xyz"><img src="https://img.shields.io/badge/HACS-Default-41BDF5.svg" alt="HACS Default"></a>
+  <img src="https://img.shields.io/github/v/release/IvoryCobra-VC/ha-econet24?label=version" alt="Latest release">
   <img src="https://img.shields.io/badge/Home%20Assistant-2025.1%2B-03a9f4?logo=homeassistant&logoColor=white" alt="Home Assistant 2025.1+">
   <img src="https://img.shields.io/badge/IoT%20class-cloud%20polling-orange" alt="Cloud polling">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT licence"></a>
@@ -69,9 +69,8 @@ The econet24 website and app still reach the controller through Plum's cloud, us
 
 [![Open your Home Assistant instance and open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=IvoryCobra-VC&repository=ha-econet24&category=integration)
 
-1. In HACS go to **⋮ → Custom repositories**. Add `https://github.com/IvoryCobra-VC/ha-econet24` with the type **Integration**. The button above does this step for you.
-2. Search HACS for **econet24 Cloud** and click **Download**.
-3. **Restart Home Assistant.**
+1. In HACS, search for **econet24 Cloud** and click **Download**. The button above opens it for you.
+2. **Restart Home Assistant.**
 
 ### Manual install
 
