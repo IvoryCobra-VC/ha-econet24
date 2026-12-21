@@ -4,7 +4,7 @@
 // Entities are discovered from the entity registry by translation key: no entity ids to configure.
 // Single file, no dependencies, no build step.
 
-const CARD_VERSION = "1.1.1";
+const CARD_VERSION = "1.1.2";
 const PLATFORM = "econet24_cloud";
 
 // Series colours, validated on the panel surface in each mode.
@@ -384,7 +384,7 @@ class Econet24HeatPumpCard extends HTMLElement {
       const one = (v, col) => `<i style="height:${v == null ? 0 : (v / max) * 100}%;background:${col}"></i>`;
       const tip = `${lbl}: ${esc(mainName)} ${x.main == null ? "–" : cur + x.main.toFixed(2)}${cmp ? ` · ${esc(cmpName)} ${x.cmp == null ? "–" : cur + x.cmp.toFixed(2)}` : ""}`;
       const top = x.main != null ? x.main : x.cmp;
-      return `<div class="bar" title="${esc(tip)}"><span class="bv">${top == null ? "" : esc(cur) + top.toFixed(2)}</span>
+      return `<div class="bar" title="${esc(tip)}"><span class="bv">${top == null ? "" : this._money(top, cur)}</span>
         <div class="pair">${one(x.main, c[0])}${cmp ? one(x.cmp, c[1]) : ""}</div><span class="bl">${esc(lbl)}</span></div>`;
     }).join("");
     return `${legend}<div class="bars">${bars}</div>`;
@@ -529,6 +529,12 @@ class Econet24HeatPumpCard extends HTMLElement {
       ${temps ? `<section class="wide"><h2>Temperatures <span class="h-sub">last 24 h</span></h2>${temps}</section>` : ""}
       ${pair(roomChartSec, copSec)}
       ${costSec}`;
+  }
+
+  // Short money label so seven bars fit a phone: 58p, £8.24, £10.
+  _money(v, cur) {
+    if (cur === "£" && v < 1) return `${Math.round(v * 100)}p`;
+    return esc(cur) + v.toFixed(v >= 10 ? 0 : 2);
   }
 
   _dailyBars() {
@@ -923,8 +929,8 @@ h2 { margin:0; font-family:var(--serif); font-weight:500; font-size:21px; displa
 .tip i { width:10px; height:3px; border-radius:2px; }
 .tip b { margin-left:auto; padding-left:14px; color:var(--ink); font-variant-numeric:tabular-nums; }
 .chart.hover .cross, .chart.hover .tip { opacity:1; }
-.bars { display:flex; align-items:flex-end; gap:10px; height:190px; padding-top:8px; }
-.bar { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; height:100%; gap:6px; }
+.bars { display:flex; align-items:flex-end; gap:clamp(4px, 2%, 10px); height:190px; padding-top:8px; }
+.bar { flex:1; min-width:0; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; height:100%; gap:6px; }
 .bar i { width:100%; max-width:44px; border-radius:4px 4px 0 0; min-height:2px; }
 .pair { display:flex; align-items:flex-end; justify-content:center; gap:3px; width:100%; max-width:44px; flex:1; }
 .pair i { flex:1; border-radius:4px 4px 0 0; min-height:2px; }
@@ -937,7 +943,7 @@ h2 { margin:0; font-family:var(--serif); font-weight:500; font-size:21px; displa
 .cmp-d { grid-column:2 / -1; font-size:12px; color:var(--muted); margin-top:-4px; }
 .cmp-rate { font-size:13px; color:var(--muted); padding-top:4px; }
 .cmp-rate b { color:var(--ink); font-weight:600; font-variant-numeric:tabular-nums; }
-.bv { font-size:13px; font-weight:600; font-variant-numeric:tabular-nums; }
+.bv { font-size:clamp(11px, 3.2vw, 13px); font-weight:600; white-space:nowrap; font-variant-numeric:tabular-nums; }
 .bl { font-size:12px; color:var(--muted); }
 .banner { display:flex; align-items:center; gap:10px; background:var(--accent-soft); color:var(--ink); border-radius:14px; padding:12px 16px; font-size:14px; }
 .banner ha-icon { color:var(--accent); flex:none; }
