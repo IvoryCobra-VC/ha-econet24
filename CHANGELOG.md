@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.5 (2026-12-21)
+- Card 1.1.2: the bar charts (Daily COP, Cost per day) fit a phone screen. Bars and gaps shrink
+  to fit, and money labels are shortened (58p, £8.24, £10), so the last days no longer run off the edge.
+
 ## 0.1.4 (2026-12-14)
 - Card 1.1.1: a tariff band `color` from the card config is only used if it is a valid CSS colour,
   and is escaped (it could otherwise inject markup into the dashboard).
