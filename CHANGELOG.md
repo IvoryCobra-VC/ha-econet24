@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.6 (2026-12-22)
 - Energy, heat and compressor counters are saved every 5 minutes. They were only saved on a clean
   shutdown or reload, so a crash or power cut lost everything since the last one.
 - A temporary econet24 fault during sign-in (HTTP 403, 429 or similar) is retried. It was
