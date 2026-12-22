@@ -85,20 +85,23 @@ async def test_quick_changes_send_only_the_last(hass, client, setup):
 
 async def test_second_change_does_not_flicker_back(hass, client, setup):
     client.prw = {"2E": 46}
-    await setup()
+    coord = await setup()
+
+    async def write(uid, key, value):  # like the controller: holds what was last sent
+        client.prw = {key: value}
+
+    client.write.side_effect = write
     await set_number(hass, "dhw_target", 48)
-    client.prw = {"2E": 48}
     second = asyncio.create_task(set_number(hass, "dhw_target", 50))
+    while coord.optimistic.get("2E") != 50:
+        await asyncio.sleep(0)
+    # From here on nothing may bring 48 back, least of all the first change settling.
     seen = set()
-    await asyncio.sleep(0)
-    for _ in range(12):  # covers the first change settling (0.05 s) while the second waits
-        await asyncio.sleep(0.005)
+    while coord.optimistic or not second.done():
         seen.add(state(hass, "number", "dhw_target").state)
+        await asyncio.sleep(0.001)
     await second
     assert seen == {"50.0"}
-    assert state(hass, "number", "dhw_target").state == "50.0"
-    client.prw = {"2E": 50}
-    await asyncio.sleep(0.15)
     assert state(hass, "number", "dhw_target").state == "50.0"
 
 
