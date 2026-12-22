@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+- Energy, heat and compressor counters are saved every 5 minutes. They were only saved on a clean
+  shutdown or reload, so a crash or power cut lost everything since the last one.
+- A temporary econet24 fault during sign-in (HTTP 403, 429 or similar) is retried. It was
+  reported as a wrong password, which stopped polling until you signed in again.
+- Energy is counted at every polling interval. At 300 s or slower it stayed at 0 kWh.
+- One or two failed polls keep the last values instead of making every entity unavailable.
+- A poll without a compressor reading no longer counts as a stop, a start or a short run.
+- Automated tests.
+
 ## 0.1.5 (2026-12-21)
 - Card 1.1.2: the bar charts (Daily COP, Cost per day) fit a phone screen. Bars and gaps shrink
   to fit, and money labels are shortened (58p, £8.24, £10), so the last days no longer run off the edge.

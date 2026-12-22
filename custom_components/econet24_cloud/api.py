@@ -47,6 +47,8 @@ class Econet24Client:
         try:
             async with self._http.get(f"{BASE_URL}/login/", headers={"User-Agent": UA}) as r:
                 await r.read()
+                if r.status != 200:
+                    raise Econet24Error(f"login page HTTP {r.status}")
             async with self._http.post(
                 f"{BASE_URL}/login/",
                 headers={"Referer": f"{BASE_URL}/login/", "User-Agent": UA},
@@ -54,7 +56,9 @@ class Econet24Client:
                       "csrfmiddlewaretoken": self._csrf() or ""},
             ) as r:
                 await r.read()
-                if r.status >= 500:
+                # A wrong password gives HTTP 200 and the login form again. Anything else
+                # (403, 429, 5xx) is trouble at econet24, not a reason to ask for a new password.
+                if r.status != 200:
                     raise Econet24Error(f"login HTTP {r.status}")
                 if "/login" in str(r.url):
                     raise Econet24AuthError("econet24 rejected the username or password")

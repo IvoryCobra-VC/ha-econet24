@@ -19,10 +19,11 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.event import async_call_later, async_track_time_change
 from homeassistant.helpers.typing import ConfigType
+from homeassistant.loader import async_get_integration
 
 from . import recommender
 from .api import Econet24AuthError, Econet24Client, Econet24Error
-from .const import CARD_URL, CONF_DEVICE_UID, DOMAIN, VERSION
+from .const import CARD_URL, CONF_DEVICE_UID, DOMAIN
 from .coordinator import Econet24Coordinator
 
 _LOGGER = logging.getLogger(__name__)
@@ -40,7 +41,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     # Version the URL by the file's content, so browsers and the companion app
     # fetch a new card as soon as it changes, not only on a version bump.
     digest = await hass.async_add_executor_job(lambda: hashlib.sha256(card.read_bytes()).hexdigest()[:10])
-    add_extra_js_url(hass, f"{CARD_URL}?v={VERSION}-{digest}")
+    version = (await async_get_integration(hass, DOMAIN)).version
+    add_extra_js_url(hass, f"{CARD_URL}?v={version}-{digest}")
 
     async def set_counters(call: ServiceCall) -> None:
         """Seed the derived counters, e.g. when migrating from an older setup."""

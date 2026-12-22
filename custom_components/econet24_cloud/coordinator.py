@@ -30,7 +30,9 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 STORE_VERSION = 1
-MAX_GAP = 300  # s: don't integrate power across longer polling gaps (outages)
+MIN_MAX_GAP = 300  # s: don't integrate power across longer polling gaps (outages)
+SAVE_INTERVAL = 300  # s: how much counting a crash or power cut can lose
+KEEP_DATA_FAILURES = 2  # failed polls in a row before entities become unavailable
 
 
 def _num(pro: dict, key: str, div: float) -> float | None:
@@ -47,7 +49,8 @@ class Derived:
     - compressor starts / short runs, for spotting short-cycling.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, max_gap: float = MIN_MAX_GAP) -> None:
+        self.max_gap = max_gap
         self.electricity_total = 0.0
         self.heat_total = 0.0
         self.day = dt_util.now().date().isoformat()
@@ -60,7 +63,7 @@ class Derived:
         self.last_ts: float | None = None
         self.last_power: float | None = None
         self.last_heat: float | None = None
-        self.running = False
+        self.running: bool | None = None  # None until the first compressor reading
         self.heat_output: float | None = None
         self.cop_live: float | None = None
 
@@ -115,7 +118,7 @@ class Derived:
             self.short_runs_today = 0
 
         # integrate the previous sample over the gap (left Riemann, as HA's integration helper)
-        if self.last_ts is not None and 0 < now - self.last_ts <= MAX_GAP:
+        if self.last_ts is not None and 0 < now - self.last_ts <= self.max_gap:
             hours = (now - self.last_ts) / 3600
             if self.last_power is not None:
                 self.electricity_total += self.last_power * hours
@@ -129,28 +132,27 @@ class Derived:
         ret = _num(pro, "C2", 10)
         if flow is None or ret is None:
             flow, ret = _num(pro, "C", 1), _num(pro, "D", 1)
-        running = hz is not None and hz > COMPRESSOR_ON_HZ
+        running = None if hz is None else hz > COMPRESSOR_ON_HZ
 
         heat = None
-        if flow_rate is not None and flow is not None and ret is not None:
+        if None not in (running, flow_rate, flow, ret):
             heat = max(0.0, flow_rate * (flow - ret) * WATER_KJ_PER_L_K / 60) if running else 0.0
         self.heat_output = None if heat is None else round(heat, 2)
         self.cop_live = round(heat / power, 2) if heat is not None and power and power > 0.1 else None
 
-        first = self.last_ts is None
-        if running and not self.running and not first:
+        # A poll without a compressor reading (running is None) changes nothing here.
+        if running and self.running is False:
             self.starts_today += 1
             self.starts.append(now)
             self.run_started = now
-        elif running and first:
-            self.run_started = None  # already running at start-up: not a start, length unknown
-        elif not running and self.running and self.run_started is not None:
+        elif running is False and self.run_started is not None:
             if now - self.run_started < SHORT_RUN_MINUTES * 60:
                 self.short_runs_today += 1
             self.run_started = None
+        # Already running at start-up: not a start, and run_started stays None (length unknown).
         while self.starts and self.starts[0] < now - 3600:
             self.starts.popleft()
-        if hz is not None:
+        if running is not None:
             self.running = running
 
         self.last_ts, self.last_power, self.last_heat = now, power, heat
@@ -169,11 +171,14 @@ class Econet24Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.client = client
         self.uid: str = entry.data[CONF_DEVICE_UID]
         self.device = device
-        self.derived = Derived()
+        # Polls run a little late, so the allowed gap has to exceed the interval.
+        self.derived = Derived(max(MIN_MAX_GAP, 2.5 * interval))
         self.optimistic: dict[str, Any] = {}
         self.last_write: str | None = None
         self.curve: tuple[str, dict[str, Any]] | None = None
         self._store: Store = Store(hass, STORE_VERSION, f"{DOMAIN}.{self.uid}")
+        self._last_save = time.monotonic()
+        self._failures = 0
         self._pending: dict[str, Any] = {}
         self._write_lock = asyncio.Lock()
         self._tasks: set[asyncio.Task] = set()
@@ -188,13 +193,25 @@ class Econet24Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         except Econet24AuthError as err:
             raise ConfigEntryAuthFailed(str(err)) from err
         except Econet24Error as err:
+            self._failures += 1
+            if self.data is not None and self._failures <= KEEP_DATA_FAILURES:
+                _LOGGER.debug("Poll failed (%s in a row), keeping the last values: %s",
+                              self._failures, err)
+                return self.data
             raise UpdateFailed(str(err)) from err
+        self._failures = 0
         pro = p.get("pro") or {}
         self.derived.update(pro)
-        self._store.async_delay_save(self.derived.as_store, 120)
+        if time.monotonic() - self._last_save >= SAVE_INTERVAL:
+            await self.async_save()
+        else:
+            # Only covers a clean shutdown: every poll pushes this timer back, so with
+            # polls more often than the delay it never fires while running.
+            self._store.async_delay_save(self.derived.as_store, 120)
         return {"pro": pro, "prw": p.get("prw") or {}}
 
     async def async_save(self) -> None:
+        self._last_save = time.monotonic()
         await self._store.async_save(self.derived.as_store())
 
     def queue_write(self, key: str, value: Any, label: str) -> None:

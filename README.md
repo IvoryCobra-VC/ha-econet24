@@ -223,7 +223,7 @@ Entities belong to one device. With the device named **Heat pump**, entity IDs l
 | Weather curve recommendation | | See [below](#-weather-curve-recommender) |
 | Last settings change | | Time of the last write sent to econet24 |
 
-Their totals are saved, so they continue across restarts.
+Their totals are saved every 5 minutes and at shutdown, so they continue across restarts.
 
 </details>
 
