@@ -4,7 +4,7 @@
 // Entities are discovered from the entity registry by translation key: no entity ids to configure.
 // Single file, no dependencies, no build step.
 
-const CARD_VERSION = "1.2.0";
+const CARD_VERSION = "1.2.1";
 const PLATFORM = "econet24_cloud";
 
 // Series colours, validated on the panel surface in each mode.
@@ -33,6 +33,38 @@ function downsample(points, t0, t1, n = 288) {
   }
   if (cnt) out.push([bt / cnt, sum / cnt]);
   return out;
+}
+
+// Two nodes count as the same one if they match on type and on what they do. A button never turns
+// into a different button, so a tap can't land on another action.
+const nodeKey = (n) => n.nodeType !== 1 ? "" : [n.id, n.dataset.act, n.dataset.tab, n.dataset.chart, (n.getAttribute("class") || "").split(" ")[0]].join("~");
+const sameNode = (a, b) => a.nodeType === b.nodeType && a.nodeName === b.nodeName && nodeKey(a) === nodeKey(b);
+
+// Make `cur` look like `next`, touching only what differs. Rebuilding the whole card on every
+// update loses the page's scroll position in some browsers.
+function patchNode(cur, next, root) {
+  if (cur.nodeType !== 1) { if (cur.nodeValue !== next.nodeValue) cur.nodeValue = next.nodeValue; return; }
+  for (const { name } of [...cur.attributes]) if (!next.hasAttribute(name)) cur.removeAttribute(name);
+  for (const { name, value } of [...next.attributes]) {
+    if (cur.getAttribute(name) === value) continue;
+    cur.setAttribute(name, value);
+    if (name === "value" && cur !== root.activeElement) cur.value = value;
+  }
+  // Custom elements (ha-icon) look after their own contents.
+  if (!cur.nodeName.includes("-")) patchChildren(cur, next, root);
+}
+
+function patchChildren(cur, next, root) {
+  let at = cur.firstChild;
+  for (const want of [...next.childNodes]) {
+    let match = at;
+    while (match && !sameNode(match, want)) match = match.nextSibling;
+    if (!match) { cur.insertBefore(want, at); continue; }
+    while (at !== match) { const gone = at; at = at.nextSibling; gone.remove(); }
+    at = match.nextSibling;
+    patchNode(match, want, root);
+  }
+  while (at) { const gone = at; at = at.nextSibling; gone.remove(); }
 }
 
 class Econet24HeatPumpCard extends HTMLElement {
@@ -258,29 +290,45 @@ class Econet24HeatPumpCard extends HTMLElement {
       </div></div>`;
   }
 
-  _bindCharts() {
-    this.shadowRoot.querySelectorAll(".chart[data-chart]").forEach((el) => {
-      const c = this._charts[el.dataset.chart];
-      if (!c) return;
-      const plot = el.querySelector(".plot"), cross = el.querySelector(".cross"), tip = el.querySelector(".tip");
-      const show = (clientX) => {
-        const r = plot.getBoundingClientRect();
-        const f = Math.min(1, Math.max(0, (clientX - r.left) / r.width));
-        const t = c.t0 + f * (c.t1 - c.t0);
-        const rows = c.series.map((s) => {
-          let best = null;
-          for (const p of s.points) if (!best || Math.abs(p[0] - t) < Math.abs(best[0] - t)) best = p;
-          return best ? `<div><i style="background:${s.color}"></i>${esc(s.name)}<b>${best[1].toFixed(c.dp)}${c.unit}</b></div>` : "";
-        }).join("");
-        cross.style.left = tip.style.left = `${f * 100}%`;
-        tip.classList.toggle("flip", f > 0.6);
-        tip.innerHTML = `<div class="tt">${hhmm(new Date(t))}</div>${rows}`;
-        el.classList.add("hover");
-        this._hovering = true;
-      };
-      plot.addEventListener("pointermove", (e) => show(e.clientX));
-      plot.addEventListener("pointerdown", (e) => show(e.clientX));
-      plot.addEventListener("pointerleave", () => { el.classList.remove("hover"); this._hovering = false; });
+  _showTip(plot, clientX) {
+    const el = plot.closest(".chart[data-chart]");
+    const c = el && this._charts[el.dataset.chart];
+    if (!c) return;
+    const cross = el.querySelector(".cross"), tip = el.querySelector(".tip");
+    const r = plot.getBoundingClientRect();
+    const f = Math.min(1, Math.max(0, (clientX - r.left) / r.width));
+    const t = c.t0 + f * (c.t1 - c.t0);
+    const rows = c.series.map((s) => {
+      let best = null;
+      for (const p of s.points) if (!best || Math.abs(p[0] - t) < Math.abs(best[0] - t)) best = p;
+      return best ? `<div><i style="background:${s.color}"></i>${esc(s.name)}<b>${best[1].toFixed(c.dp)}${c.unit}</b></div>` : "";
+    }).join("");
+    cross.style.left = tip.style.left = `${f * 100}%`;
+    tip.classList.toggle("flip", f > 0.6);
+    tip.innerHTML = `<div class="tt">${hhmm(new Date(t))}</div>${rows}`;
+    el.classList.add("hover");
+    this._hovering = true;
+  }
+
+  // One set of listeners for the whole card, so they survive redraws.
+  _bind(root) {
+    root.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-tab], [data-act]");
+      if (!b) return;
+      if (b.dataset.act) { this._onAction(b.dataset.act); return; }
+      this._tab = b.dataset.tab;
+      try { localStorage.setItem("econet24-hp-card-tab", this._tab); } catch (err) { /* private mode */ }
+      this._render(true);
+    });
+    root.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.id === "sched") this._onAction("sched"); });
+    const move = (e) => { const plot = e.target.closest(".plot"); if (plot) this._showTip(plot, e.clientX); };
+    root.addEventListener("pointermove", move);
+    root.addEventListener("pointerdown", move);
+    root.addEventListener("pointerout", (e) => {
+      const plot = e.target.closest(".plot");
+      if (!plot || (e.relatedTarget && plot.contains(e.relatedTarget))) return;
+      plot.closest(".chart").classList.remove("hover");
+      this._hovering = false;
     });
   }
 
@@ -730,7 +778,10 @@ class Econet24HeatPumpCard extends HTMLElement {
       const el = this.shadowRoot.getElementById("sched");
       const val = el ? el.value.trim() : "";
       const sid = this._id("dhw_schedule", "text");
-      if (val && sid) this._call("text", "set_value", { entity_id: sid, value: val });
+      // Afterwards show what the heat pump really has, in case the change was refused.
+      if (val && sid) this._call("text", "set_value", { entity_id: sid, value: val }).then(() => setTimeout(() => {
+        if (el.isConnected && el !== this.shadowRoot.activeElement) el.value = el.getAttribute("value");
+      }, 1500));
       if (el) el.blur();
       this._render(true);
       return;
@@ -880,7 +931,10 @@ class Econet24HeatPumpCard extends HTMLElement {
 
   _render(force) {
     if (!this._hass || !this._config) return;
-    if (!this.shadowRoot) this.attachShadow({ mode: "open" });
+    if (!this.shadowRoot) {
+      this.attachShadow({ mode: "open" }).innerHTML = `<style>${STYLE}</style><div class="hp"></div>`;
+      this._bind(this.shadowRoot);
+    }
     // Don't redraw under the user's finger: hovering a chart or typing a schedule.
     const active = this.shadowRoot.activeElement;
     if (!force && (this._hovering || (active && active.tagName === "INPUT"))) return;
@@ -893,8 +947,8 @@ class Econet24HeatPumpCard extends HTMLElement {
     const body = !found ? this._empty()
       : this._tab === "control" ? this._control() : this._tab === "detail" ? this._detail() : this._overview(now);
 
-    this.shadowRoot.innerHTML = `<style>${STYLE}</style>
-      <div class="hp ${this._dark() ? "dark" : ""}"><div class="wrap">
+    const next = document.createElement("template");
+    next.innerHTML = `<div class="hp ${this._dark() ? "dark" : ""}"><div class="wrap">
         <header>
           <h1>${esc(this._config.title ?? "Heat pump")}</h1>
           ${found ? `<span class="pill ${st.on ? "on" : ""}"><span class="dot"></span>${st.label}</span>` : ""}
@@ -903,17 +957,8 @@ class Econet24HeatPumpCard extends HTMLElement {
         </header>
         ${body}
       </div></div>`;
-
-    this.shadowRoot.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => {
-      this._tab = b.dataset.tab;
-      try { localStorage.setItem("econet24-hp-card-tab", this._tab); } catch (e) { /* private mode */ }
-      this._hovering = false;
-      this._render(true);
-    }));
-    this.shadowRoot.querySelectorAll("[data-act]").forEach((b) => b.addEventListener("click", () => this._onAction(b.dataset.act)));
-    const sched = this.shadowRoot.getElementById("sched");
-    if (sched) sched.addEventListener("keydown", (e) => { if (e.key === "Enter") this._onAction("sched"); });
-    this._bindCharts();
+    patchNode(this.shadowRoot.querySelector(".hp"), next.content.firstElementChild, this.shadowRoot);
+    this._hovering = false;
   }
 }
 

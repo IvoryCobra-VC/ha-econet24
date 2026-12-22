@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.2 (2026-12-22)
+- Card 1.2.1: each update changes only what is different instead of rebuilding the whole card. This
+  should stop the page jumping back to the top while you scroll (#4). Text typed in the hot water
+  schedule is also kept until you save it.
+
 ## 0.2.1 (2026-12-22)
 - Card 1.2.0: the Control tab shows the installer settings when a service password is set. Modes and
   yes/no settings need a second tap, and numbers are only sent when you tap Set. Hide the section
