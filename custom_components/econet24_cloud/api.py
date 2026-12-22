@@ -6,6 +6,7 @@ This client never calls the module-update endpoints.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from typing import Any
@@ -35,6 +36,7 @@ class Econet24Client:
         self._password = password
         self._logged_in = False
         self._cfg_hash: dict[str, str] = {}
+        self._login_lock = asyncio.Lock()
 
     def _csrf(self) -> str | None:
         for cookie in self._http.cookie_jar:
@@ -66,10 +68,14 @@ class Econet24Client:
             raise Econet24Error(f"login failed: {err}") from err
         self._logged_in = True
 
-    async def _get_json(self, path: str, params: dict[str, str] | None = None) -> Any:
-        for attempt in (0, 1):
+    async def _ensure_login(self) -> None:
+        async with self._login_lock:  # a poll and a write may both need it
             if not self._logged_in:
                 await self.login()
+
+    async def _get_json(self, path: str, params: dict[str, str] | None = None) -> Any:
+        for attempt in (0, 1):
+            await self._ensure_login()
             try:
                 async with self._http.get(f"{BASE_URL}{path}", params=params,
                                           headers={"User-Agent": UA}) as r:
@@ -100,25 +106,36 @@ class Econet24Client:
         return p
 
     async def write(self, uid: str, key: str, value: Any) -> None:
-        """Queue a settings change. The controller applies it in ~20 s."""
-        if uid not in self._cfg_hash:
-            await self.params(uid)
-        body = {"uid": uid, "cfgh": self._cfg_hash[uid][:10], "parmods": [{"p": key, "v": value}]}
-        try:
-            async with self._http.post(
-                f"{BASE_URL}/aweb/d/parm/v2/addModif", json=body,
-                headers={"X-CSRFToken": self._csrf() or "", "User-Agent": UA,
-                         "Referer": f"{BASE_URL}/view/device/{uid}"},
-            ) as r:
-                txt = await r.text()
-                status = r.status
-        except (aiohttp.ClientError, TimeoutError) as err:
-            raise Econet24Error(f"write {key}: {err}") from err
-        try:
-            mods = json.loads(txt).get("mods", {})
-        except ValueError:
-            mods = {}
-        if status != 200 or not mods or any(m.get("s") != "SUBM" for m in mods.values()):
+        """Queue a settings change. The controller applies it in ~20 s.
+
+        If the session has expired, sign in again and retry once. A change that econet24
+        itself refuses is not repeated.
+        """
+        for attempt in (0, 1):
+            if not self._logged_in or uid not in self._cfg_hash:
+                await self.params(uid)
+            body = {"uid": uid, "cfgh": self._cfg_hash.get(uid, "")[:10],
+                    "parmods": [{"p": key, "v": value}]}
+            try:
+                async with self._http.post(
+                    f"{BASE_URL}/aweb/d/parm/v2/addModif", json=body,
+                    headers={"X-CSRFToken": self._csrf() or "", "User-Agent": UA,
+                             "Referer": f"{BASE_URL}/view/device/{uid}"},
+                ) as r:
+                    txt = await r.text()
+                    status, url = r.status, str(r.url)
+            except (aiohttp.ClientError, TimeoutError) as err:
+                raise Econet24Error(f"write {key}: {err}") from err
+            try:
+                answer = json.loads(txt)
+            except ValueError:
+                answer = None
+            mods = answer.get("mods") if isinstance(answer, dict) else None
+            if (status == 200 and isinstance(mods, dict) and mods
+                    and all(m.get("s") == "SUBM" for m in mods.values())):
+                _LOGGER.debug("wrote %s = %s", key, json.dumps(value)[:80])
+                return
             self._logged_in = False
-            raise Econet24Error(f"write {key} rejected: HTTP {status} {txt[:200]}")
-        _LOGGER.debug("wrote %s = %s", key, json.dumps(value)[:80])
+            session_lost = status in (401, 403) or "/login" in url
+            if attempt or not session_lost:
+                raise Econet24Error(f"write {key} rejected: HTTP {status} {txt[:200]}")

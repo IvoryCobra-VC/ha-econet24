@@ -2,7 +2,8 @@
 
 Reads ~14 days of recorder history and works out the flow temperature the house
 *needed* at each outdoor temperature to hold the rooms at the target, then fits a
-curve and gives it as flow temperatures at a few outdoor points.
+curve and gives it as flow temperatures at a few outdoor points, but only near outdoor
+temperatures it has actually seen.
 
 Per usable hour (space heating only):
   - compressor running >= 50 % of the hour, 3-way valve on heating >= 90 % (no hot water)
@@ -36,6 +37,9 @@ DAYS = 14
 N_RAD = 1.3
 MIN_HOURS = 24
 STEP = 300  # resample to a 5-minute grid
+POINTS = (-3, 0, 5, 10, 15)  # outdoor °C
+MAX_EXTRAPOLATION = 3  # °C beyond the outdoor range seen
+MAX_FLOW = 75  # °C, the most the controller accepts
 
 
 def _entity(hass: HomeAssistant, uid: str, platform: str, tkey: str) -> str | None:
@@ -189,19 +193,20 @@ def _analyse(
     outs = [x[0] for x in hours]
     ideal = [x[1] for x in hours]
     span = max(outs) - min(outs)
-    if span >= 4:
-        a, b = _fit(outs, ideal)
+    a, b = _fit(outs, ideal) if span >= 4 else (0.0, 0.0)
+    if b < 0:
         method = "linear fit"
     else:
-        # too little outdoor range: pin (outdoor 18 °C -> flow 22 °C) and fit only the slope
+        # too little outdoor range (or a fit that rises with it, which is noise): pin (outdoor 18 °C -> flow 22 °C) and fit only the slope
         mx, my = statistics.fmean(outs), statistics.fmean(ideal)
         b = (my - 22) / (mx - 18) if abs(mx - 18) > 1 else -1.0
         a = 22 - b * 18
         method = f"slope only (outdoor range {span:.1f} °C, needs a cold snap to firm up)"
-    pts = {f"flow_at_{o}C": round(a + b * o, 1) for o in (-3, 0, 5, 10, 15)}
+    pts = {o: round(min(MAX_FLOW, a + b * o), 1) for o in POINTS
+           if min(outs) - MAX_EXTRAPOLATION <= o <= max(outs) + MAX_EXTRAPOLATION}
     actual = statistics.fmean(x[2] for x in hours)
     needed = statistics.fmean(ideal)
-    attrs.update(pts)
+    attrs.update({f"flow_at_{o}C": v for o, v in pts.items()})
     attrs.update({
         "slope_per_degC": round(-b, 2), "method": method,
         "outdoor_range": [round(min(outs), 1), round(max(outs), 1)],
@@ -216,4 +221,7 @@ def _analyse(
     if ms and ms > 3:
         advice.append(f"short-cycling in mild weather ({ms}/h): raise the mild end slightly or widen hysteresis")
     attrs["advice"] = advice
-    return f"{pts['flow_at_-3C']} °C @ -3 °C, {pts['flow_at_10C']} °C @ 10 °C; {advice[0]}", attrs
+    # Headline: the coldest point there is data for, and 10 °C (or the mildest) to compare.
+    mild = 10 if 10 in pts else max(pts, default=None)
+    shown = [o for o in dict.fromkeys((min(pts, default=None), mild)) if o is not None]
+    return "; ".join(filter(None, [", ".join(f"{pts[o]} °C @ {o} °C" for o in shown), advice[0]])), attrs

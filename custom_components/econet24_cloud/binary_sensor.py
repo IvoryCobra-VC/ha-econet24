@@ -8,18 +8,15 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from . import Econet24ConfigEntry
 from .const import COMPRESSOR_ON_HZ, DHW_BOOST_KEY
 from .coordinator import Econet24Coordinator
-from .entity import Econet24Entity
+from .entity import Econet24Entity, add_when_ready, present_key
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: Econet24ConfigEntry,
                             async_add_entities: AddEntitiesCallback) -> None:
     coord = entry.runtime_data
-    ents: list[BinarySensorEntity] = []
-    if "9" in coord.data["pro"]:
-        ents.append(CompressorRunning(coord))
-    if DHW_BOOST_KEY in coord.data["prw"]:
-        ents.append(BoostActive(coord))
-    async_add_entities(ents)
+    add_when_ready(coord, async_add_entities, [
+        (lambda: coord.data["pro"].get("9") is not None, lambda: CompressorRunning(coord)),
+        (lambda: present_key(coord, [DHW_BOOST_KEY]) is not None, lambda: BoostActive(coord))])
 
 
 class CompressorRunning(Econet24Entity, BinarySensorEntity):

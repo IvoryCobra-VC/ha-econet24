@@ -2,7 +2,7 @@
 
 Key maps were decoded on a Grant Aerona 290 (Plum ecoMAX360i controller) from the
 econet24 v2 web API (getParm `p.pro` = live values, `p.prw` = menu settings) plus
-`get_defs` / translations. Only keys the controller actually reports become entities.
+`get_defs` / translations. Only keys the controller gives a value become entities.
 """
 from __future__ import annotations
 

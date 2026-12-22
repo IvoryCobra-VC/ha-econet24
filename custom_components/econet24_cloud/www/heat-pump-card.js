@@ -4,7 +4,7 @@
 // Entities are discovered from the entity registry by translation key: no entity ids to configure.
 // Single file, no dependencies, no build step.
 
-const CARD_VERSION = "1.1.2";
+const CARD_VERSION = "1.1.3";
 const PLATFORM = "econet24_cloud";
 
 // Series colours, validated on the panel surface in each mode.
@@ -117,8 +117,13 @@ class Econet24HeatPumpCard extends HTMLElement {
   _st(id) { return id && this._hass ? this._hass.states[id] : undefined; }
   _s(key, domain) { return this._st(this._id(key, domain)); }
   _n(key, domain) { return numOf(this._s(key, domain)); }
-  _flowId() { return this._id("flow_temp_precise") || this._id("flow_temp"); }
-  _retId() { return this._id("return_temp_precise") || this._id("return_temp"); }
+  // Some controllers don't fill in the 0.1 °C readings: use the whole-degree ones there.
+  _preciseOr(precise, whole) {
+    const p = this._id(precise), w = this._id(whole);
+    return p && (numOf(this._st(p)) != null || numOf(this._st(w)) == null) ? p : w || p;
+  }
+  _flowId() { return this._preciseOr("flow_temp_precise", "flow_temp"); }
+  _retId() { return this._preciseOr("return_temp_precise", "return_temp"); }
   _dark() { return !!(this._hass && this._hass.themes && this._hass.themes.darkMode); }
   _rooms() { return (this._config.rooms || []).filter((r) => r && r.temperature); }
   _roomTarget() {
@@ -556,7 +561,7 @@ class Econet24HeatPumpCard extends HTMLElement {
   _select(key, label) {
     const id = this._id(key, "select");
     const s = this._st(id);
-    if (!s) return "";
+    if (!s || s.state === "unavailable") return ""; // not used in the current mode
     const opts = s.attributes.options || [];
     return `<div class="ctl"><span class="cl">${label}</span><div class="seg">${opts.map((o) => {
       const act = `sel|${id}|${o}`;
@@ -568,7 +573,7 @@ class Econet24HeatPumpCard extends HTMLElement {
   _number(key, label, hint) {
     const id = this._id(key, "number");
     const s = this._st(id);
-    if (!s) return "";
+    if (!s || s.state === "unavailable") return "";
     const v = this._pendingNum[id] ?? numOf(s);
     const step = s.attributes.step || 1;
     const dp = step < 1 ? 1 : 0;
@@ -579,7 +584,8 @@ class Econet24HeatPumpCard extends HTMLElement {
   }
 
   _control() {
-    const sched = this._s("dhw_schedule", "text");
+    const schedS = this._s("dhw_schedule", "text");
+    const sched = schedS && schedS.state !== "unavailable" ? schedS : null;
     const boostBtn = this._id("dhw_boost", "button");
     const boost = this._s("dhw_boost_active", "binary_sensor")?.state === "on";
     const warn = this._config.control_warning;
@@ -610,11 +616,16 @@ class Econet24HeatPumpCard extends HTMLElement {
       heating ? `<section><h2>Heating</h2>${heating}</section>` : "",
       water ? `<section><h2>Hot water</h2>${water}</section>` : "",
     ].filter(Boolean);
-    if (!sections.length) return `${banner}<section><h2>Control</h2><p class="note">No controllable econet24 entities found.</p></section>`;
+    if (!sections.length) return `${banner}<section><h2>Control</h2><p class="note">No econet24 controls are available right now.</p></section>`;
     const last = this._s("last_write");
     return `${banner}
       <div class="${sections.length === 2 ? "row2" : ""}">${sections.join("")}</div>
       <div class="foot">Changes go through the econet24 cloud and reach the controller in about 20 seconds; mode changes and boost need a second tap.${last ? ` Last change: ${esc(this._formatState(last))}` : ""}</div>`;
+  }
+
+  // Resolves when econet24 has accepted the change or Home Assistant has reported why not.
+  _call(domain, service, data) {
+    return Promise.resolve(this._hass.callService(domain, service, data)).catch(() => {});
   }
 
   _onAction(act) {
@@ -632,8 +643,10 @@ class Econet24HeatPumpCard extends HTMLElement {
       this._numTimers = this._numTimers || {};
       clearTimeout(this._numTimers[id]);
       this._numTimers[id] = setTimeout(() => {
-        this._hass.callService("number", "set_value", { entity_id: id, value: this._pendingNum[id] });
-        setTimeout(() => { delete this._pendingNum[id]; this._render(); }, 30000);
+        const value = this._pendingNum[id];
+        // Home Assistant shows the error itself. Drop the number unless it was changed again.
+        const done = () => { if (this._pendingNum[id] === value) { delete this._pendingNum[id]; this._render(); } };
+        this._call("number", "set_value", { entity_id: id, value }).then(done);
       }, 1500);
       this._render(true);
       return;
@@ -642,7 +655,7 @@ class Econet24HeatPumpCard extends HTMLElement {
       const el = this.shadowRoot.getElementById("sched");
       const val = el ? el.value.trim() : "";
       const sid = this._id("dhw_schedule", "text");
-      if (val && sid) this._hass.callService("text", "set_value", { entity_id: sid, value: val });
+      if (val && sid) this._call("text", "set_value", { entity_id: sid, value: val });
       if (el) el.blur();
       this._render(true);
       return;
@@ -661,8 +674,8 @@ class Econet24HeatPumpCard extends HTMLElement {
     clearTimeout(this._armTimer);
     if (kind === "boost") {
       const bid = this._id("dhw_boost", "button");
-      if (bid) this._hass.callService("button", "press", { entity_id: bid });
-    } else this._hass.callService("select", "select_option", { entity_id: id, option: arg });
+      if (bid) this._call("button", "press", { entity_id: bid });
+    } else this._call("select", "select_option", { entity_id: id, option: arg });
     this._render(true);
   }
 
@@ -693,11 +706,13 @@ class Econet24HeatPumpCard extends HTMLElement {
     const H = this._hist;
     const flowId = this._flowId(), retId = this._retId();
     const flow = numOf(this._st(flowId)), ret = numOf(this._st(retId));
-    const precise = !!this._id("flow_temp_precise");
+    const precise = flowId != null && flowId === this._id("flow_temp_precise");
     const curve = this._s("curve_recommendation");
     const ca = curve ? curve.attributes : {};
-    const curveTable = ca["flow_at_-3C"] != null ? `<div class="curve">${[-3, 0, 5, 10, 15].map((t) =>
-      `<div><span>${t}°</span><b>${esc(ca[`flow_at_${t}C`] ?? "–")}°</b></div>`).join("")}</div>` : "";
+    // Only outdoor temperatures near those already seen have a figure.
+    const points = [-3, 0, 5, 10, 15].filter((t) => ca[`flow_at_${t}C`] != null);
+    const curveTable = points.length ? `<div class="curve" style="--n:${points.length}">${points.map((t) =>
+      `<div><span>${t}°</span><b>${esc(ca[`flow_at_${t}C`])}°</b></div>`).join("")}</div>` : "";
     const advice = (Array.isArray(ca.advice) ? ca.advice : ca.advice ? [ca.advice] : []).map((a) => `<li>${esc(a)}</li>`).join("");
     const curveFoot = [
       ca.slope_per_degC != null ? `slope ${esc(ca.slope_per_degC)} °/°C` : "",
@@ -978,7 +993,7 @@ button.armed ha-icon { color:#fff; }
 .kvs b { color:var(--ink); font-weight:500; text-align:right; font-variant-numeric:tabular-nums; }
 .note { margin:0; font-size:13px; color:var(--muted); line-height:1.45; }
 .curve-state { font-size:16px; font-weight:500; }
-.curve { display:grid; grid-template-columns:repeat(5,1fr); gap:8px; }
+.curve { display:grid; grid-template-columns:repeat(var(--n, 5),1fr); gap:8px; }
 .curve div { background:var(--btn); border-radius:12px; padding:10px; display:flex; flex-direction:column; align-items:center; gap:2px; }
 .curve span { font-size:12px; color:var(--muted); }
 .curve b { font-family:var(--serif); font-size:24px; font-weight:500; }

@@ -42,3 +42,31 @@ def entry(hass):
         CONF_DEVICE_UID: UID, CONF_DEVICE_TYPE: "ecoMAX360i"})
     e.add_to_hass(hass)
     return e
+
+
+@pytest.fixture
+async def setup(hass, entry, client, monkeypatch):
+    """The whole integration running on the fake client, with short write delays."""
+    from unittest.mock import AsyncMock, Mock
+
+    import custom_components.econet24_cloud as integration
+    from custom_components.econet24_cloud import coordinator
+
+    client.devices = AsyncMock(return_value=[{"uid": UID, "type": "ecoMAX360i"}])
+    client.write = AsyncMock()
+    monkeypatch.setattr(integration, "Econet24Client", lambda *a: client)
+    monkeypatch.setattr(integration, "add_extra_js_url", Mock())
+    monkeypatch.setattr(coordinator, "WRITE_DEBOUNCE", 0.01)
+    monkeypatch.setattr(coordinator, "WRITE_SETTLE", 0.05)
+    hass.http = Mock(async_register_static_paths=AsyncMock())
+    for dep in ("frontend", "http", "recorder"):
+        hass.config.components.add(dep)
+
+    async def start():
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        return entry.runtime_data
+
+    yield start
+    await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()

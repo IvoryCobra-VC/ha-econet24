@@ -107,7 +107,7 @@ You don't need to add a dashboard resource: the integration loads the card itsel
 | Track heat pump electricity and cost | Add `Electricity used` to the **Energy dashboard** as a device, or feed it into `utility_meter` helpers for time-of-use tariffs |
 | Heat hot water in the cheap slot | Set the `Hot water schedule (every day)` text to e.g. `02:00-05:00` from an automation when your tariff changes |
 | Spot short-cycling | `Compressor starts last hour` and `Short runs today` (runs under 10 minutes) |
-| Tune the weather curve | Read `Weather curve recommendation` each morning: it says the flow temperature your house actually needed at −3 °C and 10 °C |
+| Tune the weather curve | Read `Weather curve recommendation` each morning: it says the flow temperatures your house actually needed, at outdoor temperatures it has seen |
 | Boost hot water before guests arrive | Press `Hot water boost`, or call `button.press` from an automation |
 | Drop to night temperature when everyone's away | Set `Circuit 1 mode` to `night` from a presence automation |
 
@@ -233,7 +233,7 @@ Their totals are saved every 5 minutes and at shutdown, so they continue across 
 | Entity | Type | Range / options |
 |---|---|---|
 | Heat pump mode | select | `off` / `on` / `schedule` |
-| Season mode | select | `winter` / `auto` / `summer` |
+| Season mode | select | `winter` / `auto` / `summer`. Only if your controller reports it |
 | Circuit 1 mode | select | `schedule` / `off` / `day` / `night` |
 | Hot water mode | select | `off` / `on` / `schedule` |
 | Circuit 1 day temperature | number | 10–35 °C, step 0.1 |
@@ -298,6 +298,8 @@ Every day at **06:15** the integration looks back over the last **14 days** of h
 4. It fits a line through those hours.
 
 The `Weather curve recommendation` sensor reads like `38.5 °C @ -3 °C, 29.0 °C @ 10 °C; flow is 1.2 °C too high; change by -1.2 °C, then wait 48 h`. Its attributes hold the fitted points, the outdoor range seen, the hours used and excluded, and the average room temperature.
+
+It only gives figures within 3 °C of outdoor temperatures it has seen, so the cold points appear after the first cold spell.
 
 - It needs **24 usable heating hours** before it says anything. Until then the state is `Collecting data (n/24 usable heating hours)`.
 - With a narrow outdoor range it fits only the slope, and says it needs a cold snap to firm up.
@@ -413,7 +415,9 @@ Your account has a different Plum controller. Please [open an issue](https://git
 <details>
 <summary><b>I changed a setting and it jumped back</b></summary>
 
-The value is sent 4 s after your last change, and the controller takes about 20 s to apply it. If the next poll comes in before then, the old value can show briefly. Wait 30 seconds. If it still reverts, the controller refused the value: check it is within the range your installer allowed.
+The value is sent 4 s after your last change, and the controller takes about 20 s to apply it. If the next poll comes in before then, the old value can show briefly. Wait 30 seconds. If econet24 doesn't accept the change, Home Assistant shows an error. If there is no error and it still reverts, the controller refused the value: check it is within the range your installer allowed.
+
+When several settings change in a row, they are sent one at a time, about 25 s apart.
 
 </details>
 

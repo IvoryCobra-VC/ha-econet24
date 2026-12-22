@@ -179,7 +179,8 @@ class Econet24Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._store: Store = Store(hass, STORE_VERSION, f"{DOMAIN}.{self.uid}")
         self._last_save = time.monotonic()
         self._failures = 0
-        self._pending: dict[str, Any] = {}
+        self._pending: dict[str, tuple[Any, str, asyncio.Future[None]]] = {}
+        self._write_seq: dict[str, int] = {}
         self._write_lock = asyncio.Lock()
         self._tasks: set[asyncio.Task] = set()
 
@@ -214,37 +215,61 @@ class Econet24Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._last_save = time.monotonic()
         await self._store.async_save(self.derived.as_store())
 
-    def queue_write(self, key: str, value: Any, label: str) -> None:
-        """Debounced write: only the newest value per key within WRITE_DEBOUNCE s is sent."""
-        first = key not in self._pending
-        self._pending[key] = (value, label)
+    async def async_write_setting(self, key: str, value: Any, label: str) -> None:
+        """Debounced write: only the newest value per key within WRITE_DEBOUNCE s is sent.
+
+        Returns once econet24 has accepted it; raises HomeAssistantError if it didn't.
+        """
+        queued = self._pending.get(key)
+        sent = queued[2] if queued else self.hass.loop.create_future()
+        self._pending[key] = (value, label, sent)
+        self._write_seq[key] = self._write_seq.get(key, 0) + 1
         self.optimistic[key] = value
         self.async_update_listeners()
-        if first:
+        if queued is None:
             task = self.config_entry.async_create_background_task(
                 self.hass, self._write_later(key), f"{DOMAIN} write {key}")
             self._tasks.add(task)
             task.add_done_callback(self._tasks.discard)
+            task.add_done_callback(lambda _: self._fail(
+                sent, HomeAssistantError(f"{label} was not sent: the integration was stopped")))
+        await asyncio.shield(sent)  # shared by every call merged into this write
+
+    @staticmethod
+    def _fail(sent: asyncio.Future[None], err: HomeAssistantError) -> None:
+        if not sent.done():
+            sent.set_exception(err)
+            sent.exception()  # mark as seen, in case nobody is waiting any more
+
+    def _clear_optimistic(self, key: str, seq: int) -> None:
+        """Show the controller's value again, unless a newer change is on its way."""
+        if self._write_seq.get(key) == seq:
+            self.optimistic.pop(key, None)
+            self.async_update_listeners()
 
     async def _write_later(self, key: str) -> None:
         await asyncio.sleep(WRITE_DEBOUNCE)
-        value, label = self._pending.pop(key)
+        value, label, sent = self._pending.pop(key)
+        seq = self._write_seq[key]
+        # Held until the controller has applied the change, so changes go out one at a time.
         async with self._write_lock:
             stamp = dt_util.now().strftime("%Y-%m-%d %H:%M")
             try:
                 await self.client.write(self.uid, key, value)
-                self.last_write = f"{stamp} {label}"
             except Econet24Error as err:
                 _LOGGER.warning("Setting %s failed: %s", label, err)
                 self.last_write = f"{stamp} FAILED {label}: {err}"[:250]
-                self.optimistic.pop(key, None)
                 self.async_update_listeners()
+                self._clear_optimistic(key, seq)
+                self._fail(sent, HomeAssistantError(f"econet24 did not accept {label}: {err}"))
                 return
+            self.last_write = f"{stamp} {label}"
+            self.async_update_listeners()
+            if not sent.done():
+                sent.set_result(None)
             await asyncio.sleep(WRITE_SETTLE)
             await self.async_refresh()
-            if key not in self._pending:
-                self.optimistic.pop(key, None)
-                self.async_update_listeners()
+            self._clear_optimistic(key, seq)
 
     async def async_write_now(self, key: str, value: Any, label: str) -> None:
         """Immediate write (buttons). Raises HomeAssistantError on failure."""

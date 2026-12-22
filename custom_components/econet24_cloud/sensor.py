@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from typing import Any
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
@@ -13,20 +14,21 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from . import Econet24ConfigEntry
 from .const import SENSORS, SensorKey
 from .coordinator import Derived, Econet24Coordinator
-from .entity import Econet24Entity
+from .entity import Econet24Entity, add_when_ready, present_key
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: Econet24ConfigEntry,
                             async_add_entities: AddEntitiesCallback) -> None:
     coord = entry.runtime_data
-    pro = coord.data["pro"]
-    entities: list[SensorEntity] = [
-        RawSensor(coord, s) for s in SENSORS
-        if s.key in pro and (s.requires is None or s.requires in coord.data["prw"])
-    ]
-    entities += [DerivedSensor(coord, d) for d in DERIVED if all(k in pro for k in d.needs)]
-    entities += [CurveSensor(coord), LastWriteSensor(coord)]
-    async_add_entities(entities)
+    async_add_entities([CurveSensor(coord), LastWriteSensor(coord)])
+    add_when_ready(coord, async_add_entities, [
+        *((partial(_ready, coord, (s.key,), s.requires), partial(RawSensor, coord, s)) for s in SENSORS),
+        *((partial(_ready, coord, d.needs), partial(DerivedSensor, coord, d)) for d in DERIVED)])
+
+
+def _ready(coord: Econet24Coordinator, keys: tuple[str, ...], requires: str | None = None) -> bool:
+    return (all(coord.data["pro"].get(k) is not None for k in keys)
+            and (requires is None or present_key(coord, [requires]) is not None))
 
 
 class RawSensor(Econet24Entity, SensorEntity):

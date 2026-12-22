@@ -11,7 +11,7 @@ from custom_components.econet24_cloud import api
 @pytest.fixture
 async def site(socket_enabled, monkeypatch):
     """A tiny fake econet24.com whose login answers can be set per test."""
-    cfg = {"get": 200, "post": 200, "ok": False}
+    cfg = {"get": 200, "post": 200, "ok": False, "writes": [], "posts": 0}
 
     async def login_get(request):
         r = web.Response(status=cfg["get"], text="form")
@@ -29,7 +29,21 @@ async def site(socket_enabled, monkeypatch):
     async def devices(request):
         return web.json_response({"items": [{"uid": "A"}]})
 
+    async def params(request):
+        return web.json_response({"p": {"h": "0123456789abcdef", "pro": {}, "prw": {}}})
+
+    async def write(request):
+        cfg["posts"] += 1
+        answer = cfg["writes"].pop(0)
+        if answer == "login":
+            raise web.HTTPFound("/login/")
+        if isinstance(answer, int):
+            return web.Response(status=answer, text="no")
+        return web.json_response({"mods": {"1": {"s": answer}}})
+
     app = web.Application()
+    app.router.add_get("/aweb/d/parm/v2/getParm", params)
+    app.router.add_post("/aweb/d/parm/v2/addModif", write)
     app.router.add_get("/login/", login_get)
     app.router.add_post("/login/", login_post)
     app.router.add_get("/", home)
@@ -66,3 +80,28 @@ async def test_server_trouble_is_not_auth_error(site, get, post):
     with pytest.raises(api.Econet24Error) as err:
         await client.devices()
     assert not isinstance(err.value, api.Econet24AuthError)
+
+
+@pytest.mark.parametrize("lost", ["login", 401, 403])
+async def test_write_signs_in_again_once(site, lost):
+    cfg, client = site
+    cfg.update(ok=True, writes=[lost, "SUBM"])
+    await client.write("A", "2E", 50)
+    assert cfg["posts"] == 2
+
+
+async def test_write_gives_up_after_one_retry(site):
+    cfg, client = site
+    cfg.update(ok=True, writes=[403, 403, "SUBM"])
+    with pytest.raises(api.Econet24Error):
+        await client.write("A", "2E", 50)
+    assert cfg["posts"] == 2
+
+
+@pytest.mark.parametrize("answer", ["REJ", 500])
+async def test_refused_write_is_not_repeated(site, answer):
+    cfg, client = site
+    cfg.update(ok=True, writes=[answer, "SUBM"])
+    with pytest.raises(api.Econet24Error):
+        await client.write("A", "2E", 50)
+    assert cfg["posts"] == 1

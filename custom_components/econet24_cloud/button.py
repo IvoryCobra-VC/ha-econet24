@@ -8,21 +8,21 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from . import Econet24ConfigEntry
 from .const import DHW_BOOST_KEY
 from .coordinator import Econet24Coordinator
-from .entity import Econet24Entity
+from .entity import SettingEntity, add_when_ready, present_key
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: Econet24ConfigEntry,
                             async_add_entities: AddEntitiesCallback) -> None:
     coord = entry.runtime_data
-    if DHW_BOOST_KEY in coord.data["prw"]:
-        async_add_entities([BoostButton(coord)])
+    add_when_ready(coord, async_add_entities, [
+        (lambda: present_key(coord, [DHW_BOOST_KEY]) is not None, lambda: BoostButton(coord))])
 
 
-class BoostButton(Econet24Entity, ButtonEntity):
+class BoostButton(SettingEntity, ButtonEntity):
     _attr_icon = "mdi:water-boiler"
 
     def __init__(self, coord: Econet24Coordinator) -> None:
-        super().__init__(coord, "dhw_boost")
+        super().__init__(coord, "dhw_boost", DHW_BOOST_KEY)
 
     async def async_press(self) -> None:
-        await self.coordinator.async_write_now(DHW_BOOST_KEY, 0, "dhw_boost")
+        await self.coordinator.async_write_now(self.key_to_write(), 0, "dhw_boost")

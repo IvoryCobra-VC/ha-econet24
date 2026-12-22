@@ -9,6 +9,20 @@
 - One or two failed polls keep the last values instead of making every entity unavailable.
 - A poll without a compressor reading no longer counts as a stop, a start or a short run.
 - Automated tests.
+- A setting change that econet24 doesn't accept now shows an error in Home Assistant. It used to
+  look successful and then revert. **Setting actions now wait until econet24 has accepted the
+  change:** about 5 seconds, or up to 30 when another change was just sent. In an automation, a
+  failed change stops the run unless the step has `continue_on_error: true`.
+- If the econet24 session has expired, a change signs in again and is retried once.
+- Controls appear and become unavailable as the heating mode changes, for example fixed flow
+  temperature and heating curve, without reloading the integration.
+- Settings and readings the controller leaves empty get no entity. Season mode is one of these on
+  the controllers seen so far. A leftover `Season mode` entity can be deleted in Home Assistant.
+- Changing a setting twice in a row no longer shows the older value for a moment.
+- The weather curve recommender only gives figures within 3 °C of outdoor temperatures it has seen,
+  and never above 75 °C.
+- Card 1.1.3: flow and return show on controllers without the 0.1 °C readings, controls that don't
+  apply are hidden, and the weather curve shows only the points that have data.
 
 ## 0.1.5 (2026-12-21)
 - Card 1.1.2: the bar charts (Daily COP, Cost per day) fit a phone screen. Bars and gaps shrink
