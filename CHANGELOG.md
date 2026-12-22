@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-22)
 - Installer settings, off by default: type the controller's service password in the options to get
   regulation method (fixed or weather), thermostat pump blockade, hot water and circuit temperature
   corrections, night flow reduction, room temperature correction, summer and winter activation
