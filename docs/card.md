@@ -3,7 +3,7 @@
 A full heat pump dashboard card for heat pumps connected through the **econet24 Cloud** integration (Grant Aerona 290, Plum ecoMAX360i and similar). It has three tabs:
 
 - **Overview**: what the heat pump is doing now (flow and return, ΔT, flow rate, electricity in and heat out), the hot water cylinder, measured COP today and SCOP, your room sensors, your tariff bands, 24-hour temperature and room graphs, and daily COP bars for the last 7 days.
-- **Control**: heat pump, season, circuit 1 and hot water modes, room and flow temperatures, hysteresis, cylinder target, the every-day hot water schedule and a hot water boost button. Mode changes and boost need a second tap within 4 seconds to confirm. Number changes are sent 1.5 s after your last tap.
+- **Control**: heat pump, season, circuit 1 and hot water modes, room and flow temperatures, heating curve and shift, hysteresis, cylinder target, the every-day hot water schedule and a hot water boost button. Mode changes and boost need a second tap within 4 seconds to confirm. Number changes are sent 1.5 s after your last tap. With a service password set in the integration options, an **Installer settings** section appears; numbers there are only sent when you tap **Set**, and an unconfirmed value is dropped after 20 seconds.
 - **Detail**: every other reading (operation, temperatures, water, compressor cycling, energy, efficiency, cost), the weather curve recommendation, power and compressor graphs, and firmware versions.
 
 The card follows Home Assistant's light/dark mode.
@@ -35,6 +35,7 @@ All options are optional.
 | `cost_month` | none | Entity id of a sensor with the heat pump's cost this month. |
 | `compare` | none | A second tariff to compare costs against, for example the one you are on while a switch goes through. See below. |
 | `show_control` | `true` | Set to `false` to hide the Control tab (for a read-only wall panel, for example). |
+| `show_installer` | `true` | Set to `false` to hide the installer settings on the Control tab. |
 | `control_warning` | none | Text for a warning banner at the top of the Control tab, such as "Ask the installer before changing anything". |
 | `dhw_hint` | none | Short hint shown under the cylinder target, such as "no thermostatic mixer: keep at or below 48°". |
 | `cop_since` | none | Date (`YYYY-MM-DD`). Daily COP bars only include days from this date on. Useful if the electricity readings before a date are wrong. |

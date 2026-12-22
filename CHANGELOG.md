@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+- Card 1.2.0: the Control tab shows the installer settings when a service password is set. Modes and
+  yes/no settings need a second tap, and numbers are only sent when you tap Set. Hide the section
+  with `show_installer: false`.
+- Card: heating curve and curve shift for circuit 1 on the Control tab.
+
 ## 0.2.0 (2026-12-22)
 - Installer settings, off by default: type the controller's service password in the options to get
   regulation method (fixed or weather), thermostat pump blockade, hot water and circuit temperature

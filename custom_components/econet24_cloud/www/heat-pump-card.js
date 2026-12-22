@@ -4,7 +4,7 @@
 // Entities are discovered from the entity registry by translation key: no entity ids to configure.
 // Single file, no dependencies, no build step.
 
-const CARD_VERSION = "1.1.3";
+const CARD_VERSION = "1.2.0";
 const PLATFORM = "econet24_cloud";
 
 // Series colours, validated on the panel surface in each mode.
@@ -51,6 +51,7 @@ class Econet24HeatPumpCard extends HTMLElement {
     this._charts = {};
     this._armed = null;
     this._pendingNum = {};
+    this._draft = {};
     this._histKey = null;
     if (this._hass) { this._fetchHistory(); this._render(true); }
   }
@@ -570,17 +571,60 @@ class Econet24HeatPumpCard extends HTMLElement {
     }).join("")}</div></div>`;
   }
 
-  _number(key, label, hint) {
+  // A yes/no setting, as two buttons that need a second tap.
+  _switch(key, label, hint) {
+    const id = this._id(key, "switch");
+    const s = this._st(id);
+    if (!s || s.state === "unavailable") return "";
+    return `<div class="ctl"><span class="cl">${label}</span>${hint ? `<span class="hint">${esc(hint)}</span>` : ""}
+      <div class="seg">${[["on", "Yes"], ["off", "No"]].map(([o, text]) => {
+        const act = `sw|${id}|${o}`, armed = this._armed === act;
+        return `<button data-act="${esc(act)}" class="${s.state === o ? "cur" : ""} ${armed ? "armed" : ""}">${armed ? "Confirm" : text}</button>`;
+      }).join("")}</div></div>`;
+  }
+
+  // confirm: the arrows only prepare a value, and nothing is sent until Set is tapped.
+  _number(key, label, hint, confirm = false) {
     const id = this._id(key, "number");
     const s = this._st(id);
     if (!s || s.state === "unavailable") return "";
-    const v = this._pendingNum[id] ?? numOf(s);
+    const draft = this._draft[id];
+    const v = draft ?? this._pendingNum[id] ?? numOf(s);
+    const kind = confirm ? "draft" : "num";
     const step = s.attributes.step || 1;
     const dp = step < 1 ? 1 : 0;
     return `<div class="ctl num"><div><span class="cl">${label}</span>${hint ? `<span class="hint">${esc(hint)}</span>` : ""}</div>
-      <div class="stepper"><button data-act="num|${id}|-1" aria-label="Decrease"><ha-icon icon="mdi:minus"></ha-icon></button>
-      <span class="nv ${this._pendingNum[id] != null ? "pending" : ""}">${fmt(v, dp)}<small>${esc(s.attributes.unit_of_measurement || "")}</small></span>
-      <button data-act="num|${id}|1" aria-label="Increase"><ha-icon icon="mdi:plus"></ha-icon></button></div></div>`;
+      <div class="stepper"><button data-act="${kind}|${id}|-1" aria-label="Decrease"><ha-icon icon="mdi:minus"></ha-icon></button>
+      <span class="nv ${draft != null || this._pendingNum[id] != null ? "pending" : ""}">${fmt(v, dp)}<small>${esc(s.attributes.unit_of_measurement || "")}</small></span>
+      <button data-act="${kind}|${id}|1" aria-label="Increase"><ha-icon icon="mdi:plus"></ha-icon></button>
+      ${draft != null ? `<button data-act="set|${id}" class="set armed">Set</button>` : ""}</div></div>`;
+  }
+
+  // Installer settings: only there when a service password is set in the integration options.
+  _installer() {
+    const two = !!this._st(this._id("circuit2_regulation", "select"));
+    const circuit = (n) => {
+      const pre = two ? `Circuit ${n}: ` : "", cap = (s) => (two ? pre + s[0].toLowerCase() + s.slice(1) : s);
+      return [
+        this._select(`circuit${n}_regulation`, cap("Regulation method")),
+        this._switch(`circuit${n}_pump_blockade`, cap("Thermostat pump blockade"), "yes = the pump stops when the room reaches its target"),
+        this._number(`circuit${n}_night_flow_reduction`, cap("Night flow reduction"), "fixed flow only", true),
+        this._number(`circuit${n}_room_correction`, cap("Room temperature correction"), "", true),
+      ];
+    };
+    const left = [...circuit(1), ...circuit(2)].join("");
+    const right = [
+      this._number("dhw_flow_correction", "Hot water temperature correction", "extra flow above the cylinder target", true),
+      this._number("circuit_flow_correction", "Circuit temperature correction", "extra flow above what the circuit asks for", true),
+      this._switch("heating_off_during_dhw", "Heating off during hot water"),
+      this._number("circuit_critical_ignore_time", "Ignore circuit critical temperature after hot water", "", true),
+      this._number("summer_start_temp", "Summer mode from", "outdoor temperature", true),
+      this._number("winter_start_temp", "Winter mode from", "outdoor temperature", true),
+    ].join("");
+    if (!left && !right) return "";
+    return `<section class="wide"><h2>Installer settings <span class="h-sub">change one at a time</span></h2>
+      <p class="note">Wrong values here can leave you without heating. Note the old value first. Nothing is sent until you confirm.</p>
+      <div class="inst"><div>${left}</div><div>${right}</div></div></section>`;
   }
 
   _control() {
@@ -597,8 +641,11 @@ class Econet24HeatPumpCard extends HTMLElement {
       this._number("circuit1_day_temp", "Day room temperature"),
       this._number("circuit1_night_temp", "Night room temperature"),
       this._number("fixed_flow_temp", "Fixed flow temperature", "only used without weather compensation"),
+      this._number("circuit1_curve", "Heating curve", "higher = hotter radiators, most in cold weather"),
+      this._number("circuit1_curve_shift", "Curve shift", "moves the whole curve up or down"),
       this._number("circuit1_hysteresis", "Room hysteresis"),
     ].join("");
+    const installer = this._config.show_installer === false ? "" : this._installer();
     const custom = sched && sched.state === "custom";
     const water = [
       this._select("dhw_mode", "Mode"),
@@ -616,11 +663,12 @@ class Econet24HeatPumpCard extends HTMLElement {
       heating ? `<section><h2>Heating</h2>${heating}</section>` : "",
       water ? `<section><h2>Hot water</h2>${water}</section>` : "",
     ].filter(Boolean);
-    if (!sections.length) return `${banner}<section><h2>Control</h2><p class="note">No econet24 controls are available right now.</p></section>`;
+    if (!sections.length && !installer) return `${banner}<section><h2>Control</h2><p class="note">No econet24 controls are available right now.</p></section>`;
     const last = this._s("last_write");
     return `${banner}
       <div class="${sections.length === 2 ? "row2" : ""}">${sections.join("")}</div>
-      <div class="foot">Changes go through the econet24 cloud and reach the controller in about 20 seconds; mode changes and boost need a second tap.${last ? ` Last change: ${esc(this._formatState(last))}` : ""}</div>`;
+      ${installer}
+      <div class="foot">Changes go through the econet24 cloud and reach the controller in about 20 seconds; mode changes, boost and installer settings need a second tap.${last ? ` Last change: ${esc(this._formatState(last))}` : ""}</div>`;
   }
 
   // Resolves when econet24 has accepted the change or Home Assistant has reported why not.
@@ -628,26 +676,53 @@ class Econet24HeatPumpCard extends HTMLElement {
     return Promise.resolve(this._hass.callService(domain, service, data)).catch(() => {});
   }
 
+  _sendNumber(id) {
+    const value = this._pendingNum[id];
+    // Home Assistant shows the error itself. Drop the number unless it was changed again.
+    const done = () => { if (this._pendingNum[id] === value) { delete this._pendingNum[id]; this._render(); } };
+    return this._call("number", "set_value", { entity_id: id, value }).then(done);
+  }
+
+  _dropDraft(id) {
+    this._draftTimers = this._draftTimers || {};
+    clearTimeout(this._draftTimers[id]);
+    delete this._draft[id];
+  }
+
   _onAction(act) {
     const [kind, id, ...rest] = act.split("|");
     const arg = rest.join("|");
-    if (kind === "num") {
+    if (kind === "set") {
+      const value = this._draft[id];
+      if (value == null) return;
+      this._dropDraft(id);
+      this._pendingNum[id] = value;
+      this._sendNumber(id);
+      this._render(true);
+      return;
+    }
+    if (kind === "num" || kind === "draft") {
       const s = this._st(id);
       if (!s) return;
       const step = s.attributes.step || 1;
-      const cur = this._pendingNum[id] ?? numOf(s);
+      const cur = this._draft[id] ?? this._pendingNum[id] ?? numOf(s);
       if (cur == null) return;
       let v = Math.round((cur + step * Number(arg)) / step) * step;
       v = Math.min(s.attributes.max ?? 999, Math.max(s.attributes.min ?? -999, v));
-      this._pendingNum[id] = +v.toFixed(2);
+      v = +v.toFixed(2);
+      if (kind === "draft") {
+        this._dropDraft(id);
+        if (v !== (this._pendingNum[id] ?? numOf(s))) {
+          this._draft[id] = v;
+          this._draftTimers[id] = setTimeout(() => { this._dropDraft(id); this._render(true); }, 20000);
+        }
+        this._render(true);
+        return;
+      }
+      this._pendingNum[id] = v;
       this._numTimers = this._numTimers || {};
       clearTimeout(this._numTimers[id]);
-      this._numTimers[id] = setTimeout(() => {
-        const value = this._pendingNum[id];
-        // Home Assistant shows the error itself. Drop the number unless it was changed again.
-        const done = () => { if (this._pendingNum[id] === value) { delete this._pendingNum[id]; this._render(); } };
-        this._call("number", "set_value", { entity_id: id, value }).then(done);
-      }, 1500);
+      this._numTimers[id] = setTimeout(() => this._sendNumber(id), 1500);
       this._render(true);
       return;
     }
@@ -660,9 +735,9 @@ class Econet24HeatPumpCard extends HTMLElement {
       this._render(true);
       return;
     }
-    // Selects and boost need a second tap within 4 s.
+    // Selects, switches and boost need a second tap within 4 s.
     const key = kind === "boost" ? "boost" : act;
-    if (kind === "sel" && this._st(id)?.state === arg) return;
+    if ((kind === "sel" || kind === "sw") && this._st(id)?.state === arg) return;
     if (this._armed !== key) {
       this._armed = key;
       clearTimeout(this._armTimer);
@@ -675,7 +750,8 @@ class Econet24HeatPumpCard extends HTMLElement {
     if (kind === "boost") {
       const bid = this._id("dhw_boost", "button");
       if (bid) this._call("button", "press", { entity_id: bid });
-    } else this._call("select", "select_option", { entity_id: id, option: arg });
+    } else if (kind === "sw") this._call("switch", arg === "on" ? "turn_on" : "turn_off", { entity_id: id });
+    else this._call("select", "select_option", { entity_id: id, option: arg });
     this._render(true);
   }
 
@@ -977,6 +1053,12 @@ button.armed ha-icon { color:#fff; }
 .stepper { display:flex; align-items:center; gap:6px; }
 .stepper button { width:44px; height:44px; border-radius:50%; display:flex; align-items:center; justify-content:center; padding:0; }
 .stepper button ha-icon { color:var(--ink2); }
+.stepper button.set { width:auto; border-radius:22px; padding:0 16px; }
+.inst { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 28px; }
+.ctl.num { flex-wrap:wrap; }
+.ctl.num > div:first-child { flex:1 1 110px; }
+.ctl.num .stepper { margin-left:auto; }
+@container (max-width:900px) { .inst { grid-template-columns:minmax(0,1fr); } }
 .nv { min-width:78px; text-align:center; font-family:var(--serif); font-size:28px; font-weight:500; font-variant-numeric:tabular-nums; }
 .nv small { font-family:var(--sans); font-size:13px; color:var(--muted); margin-left:2px; }
 .nv.pending { color:var(--accent); }
