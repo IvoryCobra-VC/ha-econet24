@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.1 (2026-12-22)
 - Card 1.2.0: the Control tab shows the installer settings when a service password is set. Modes and
   yes/no settings need a second tap, and numbers are only sent when you tap Set. Hide the section
   with `show_installer: false`.
