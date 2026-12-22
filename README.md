@@ -360,8 +360,33 @@ Open **Settings → Devices & services → econet24 Cloud → Configure**.
 | Room temperature sensors | none | Used by the curve recommender to check whether the house held the target |
 | Room with a stove or fire | none | Hours when this room runs more than 1.5 °C warmer than the others are excluded |
 | Room target temperature | 18 °C (14–24) | The room temperature the curve should hold |
+| Service password | none | Adds the [installer settings](#installer-settings) |
 
 **Writes:** a setting change is sent **4 seconds** after your last change, so tapping an arrow five times sends one write. The controller applies it in about 20 seconds, and the integration refreshes 25 seconds after sending.
+
+
+### Installer settings
+
+The controller keeps some settings behind a **service password**: the one the econet24 app asks for under **Service parameters**. Type it in the options to get these as configuration entities:
+
+| Entity | Type | What it does |
+|---|---|---|
+| Circuit 1 regulation method | select | `fixed` flow temperature or `weather` compensation |
+| Circuit 1 thermostat pump blockade | switch | On: the circuit pump stops when the room reaches its target |
+| Hot water temperature correction | number | Extra flow temperature above the cylinder target |
+| Circuit temperature correction | number | Extra flow temperature above what the circuit asks for |
+| Circuit 1 night flow reduction | number | How much cooler the fixed flow runs in night mode |
+| Circuit 1 room temperature correction | number | How far the room temperature adjusts the flow |
+| Summer / Winter mode activation temperature | number | Outdoor temperatures for the season change |
+| Heating off during hot water | switch | Pauses the circuits while the cylinder heats |
+| Ignore circuit critical temperature after hot water | number | Minutes |
+
+Circuit 2 has its own regulation method, blockade, night reduction and room correction. The controller only shows the ones that apply, and sets the allowed range.
+
+> [!WARNING]
+> Wrong values here can leave you without heating, and changing installer settings may affect your warranty. Check with your installer, note the old value, and change one thing at a time.
+
+Settings that can stop or damage the system are left out on purpose: hydraulic scheme, heat pump lock, defrost, reboot, heaters, screed drying, mixer tuning and meters. Clear the password to remove these entities.
 
 ---
 
@@ -453,7 +478,7 @@ Don't run two things that write settings to the same heat pump. Read-only tools 
 
 ## 🔒 Privacy & safety
 
-- Your econet24 email and password are stored in Home Assistant's config entry, like any other integration's. They are sent **only** to `www.econet24.com`.
+- Your econet24 email and password, and the service password if you set one, are stored in Home Assistant's config entry, like any other integration's. They are sent **only** to `www.econet24.com`.
 - The integration has no telemetry and contacts no other servers. The card loads the Source Serif 4 and Inter fonts from Google Fonts by default. Set `load_fonts: false` on the card to stop that.
 - **Download diagnostics** redacts your credentials, device ID, name, address and links.
 - The integration never calls the econet24 endpoints that update module firmware.

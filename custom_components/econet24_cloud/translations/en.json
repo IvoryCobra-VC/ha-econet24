@@ -43,15 +43,20 @@
           "scan_interval": "Polling interval",
           "room_sensors": "Room temperature sensors",
           "stove_sensor": "Room with a stove or fire (optional)",
-          "room_target": "Room target temperature"
+          "room_target": "Room target temperature",
+          "service_password": "Service password (optional)"
         },
         "data_description": {
           "scan_interval": "How often to fetch from econet24.com. 60 s matches the app.",
           "room_sensors": "Used by the weather curve recommender to see whether the house held the target.",
           "stove_sensor": "Hours when this room is more than 1.5 °C warmer than the others are left out of the analysis.",
-          "room_target": "The room temperature the weather curve should hold."
+          "room_target": "The room temperature the weather curve should hold.",
+          "service_password": "Adds installer settings such as regulation method and thermostat pump blockade. It is the password the econet24 app asks for under Service parameters. Wrong values here can stop your heating or affect a warranty, so check with your installer. Leave empty to hide these settings."
         }
       }
+    },
+    "error": {
+      "service_password": "econet24 did not accept this service password, or could not be reached. Try it in the econet24 app under Service parameters."
     }
   },
   "entity": {
@@ -287,6 +292,20 @@
           "day": "Day",
           "night": "Night"
         }
+      },
+      "circuit1_regulation": {
+        "name": "Circuit 1 regulation method",
+        "state": {
+          "fixed": "Fixed",
+          "weather": "Weather"
+        }
+      },
+      "circuit2_regulation": {
+        "name": "Circuit 2 regulation method",
+        "state": {
+          "fixed": "Fixed",
+          "weather": "Weather"
+        }
       }
     },
     "number": {
@@ -331,6 +350,33 @@
       },
       "circuit2_curve_shift": {
         "name": "Circuit 2 curve shift"
+      },
+      "dhw_flow_correction": {
+        "name": "Hot water temperature correction"
+      },
+      "circuit_flow_correction": {
+        "name": "Circuit temperature correction"
+      },
+      "circuit_critical_ignore_time": {
+        "name": "Ignore circuit critical temperature after hot water"
+      },
+      "summer_start_temp": {
+        "name": "Summer mode activation temperature"
+      },
+      "winter_start_temp": {
+        "name": "Winter mode activation temperature"
+      },
+      "circuit1_night_flow_reduction": {
+        "name": "Circuit 1 night flow reduction"
+      },
+      "circuit1_room_correction": {
+        "name": "Circuit 1 room temperature correction"
+      },
+      "circuit2_night_flow_reduction": {
+        "name": "Circuit 2 night flow reduction"
+      },
+      "circuit2_room_correction": {
+        "name": "Circuit 2 room temperature correction"
       }
     },
     "text": {
@@ -349,6 +395,17 @@
       },
       "dhw_boost_active": {
         "name": "Hot water boost active"
+      }
+    },
+    "switch": {
+      "circuit1_pump_blockade": {
+        "name": "Circuit 1 thermostat pump blockade"
+      },
+      "circuit2_pump_blockade": {
+        "name": "Circuit 2 thermostat pump blockade"
+      },
+      "heating_off_during_dhw": {
+        "name": "Heating off during hot water"
       }
     }
   },

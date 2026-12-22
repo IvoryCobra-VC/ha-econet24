@@ -34,6 +34,7 @@ async def site(socket_enabled, monkeypatch):
 
     async def write(request):
         cfg["posts"] += 1
+        cfg["body"] = await request.json()
         answer = cfg["writes"].pop(0)
         if answer == "login":
             raise web.HTTPFound("/login/")
@@ -41,7 +42,11 @@ async def site(socket_enabled, monkeypatch):
             return web.Response(status=answer, text="no")
         return web.json_response({"mods": {"1": {"s": answer}}})
 
+    async def passwd(request):
+        return web.json_response({"uid": "A", "passwd": cfg.get("token")})
+
     app = web.Application()
+    app.router.add_get("/aweb/d/parm/v2/submPasswd", passwd)
     app.router.add_get("/aweb/d/parm/v2/getParm", params)
     app.router.add_post("/aweb/d/parm/v2/addModif", write)
     app.router.add_get("/login/", login_get)
@@ -105,3 +110,19 @@ async def test_refused_write_is_not_repeated(site, answer):
     with pytest.raises(api.Econet24Error):
         await client.write("A", "2E", 50)
     assert cfg["posts"] == 1
+
+
+async def test_service_write_format(site):
+    cfg, client = site
+    cfg.update(ok=True, writes=["SUBM"], token=["1", "0123456789abcdef"])
+    token = await client.service_login("A", "4321")
+    await client.write("A", "76", 5, token)
+    assert cfg["body"]["parmods"] == [{"p": "76", "v": 5, "S": ["1", "0123456789"]}]
+
+
+@pytest.mark.parametrize("token", [None, [], ["1", None], "x"])
+async def test_service_password_refused(site, token):
+    cfg, client = site
+    cfg.update(ok=True, token=token)
+    with pytest.raises(api.Econet24Error):
+        await client.service_login("A", "4321")

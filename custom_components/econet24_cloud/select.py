@@ -11,18 +11,14 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from . import Econet24ConfigEntry
 from .const import SELECTS, SelectKey
 from .coordinator import Econet24Coordinator
-from .entity import SettingEntity, add_when_ready, present_key
+from .entity import SettingEntity, add_when_ready, setting_ready
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: Econet24ConfigEntry,
                             async_add_entities: AddEntitiesCallback) -> None:
     coord = entry.runtime_data
     add_when_ready(coord, async_add_entities, [
-        (partial(_ready, coord, s), partial(ModeSelect, coord, s)) for s in SELECTS])
-
-
-def _ready(coord: Econet24Coordinator, spec: SelectKey) -> bool:
-    return present_key(coord, [spec.key]) is not None
+        (partial(setting_ready, coord, [s.key], s.requires), partial(ModeSelect, coord, s)) for s in SELECTS])
 
 
 class ModeSelect(SettingEntity, SelectEntity):

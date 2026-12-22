@@ -15,7 +15,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME, Platform
 from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady, ServiceValidationError
-from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.event import async_call_later, async_track_time_change
 from homeassistant.helpers.typing import ConfigType
@@ -23,12 +23,12 @@ from homeassistant.loader import async_get_integration
 
 from . import recommender
 from .api import Econet24AuthError, Econet24Client, Econet24Error
-from .const import CARD_URL, CONF_DEVICE_UID, DOMAIN
+from .const import CARD_URL, CONF_DEVICE_UID, CONF_SERVICE_PASSWORD, DOMAIN, SERVICE_TKEYS
 from .coordinator import Econet24Coordinator
 
 _LOGGER = logging.getLogger(__name__)
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.NUMBER, Platform.SELECT,
-             Platform.SENSOR, Platform.TEXT]
+             Platform.SENSOR, Platform.SWITCH, Platform.TEXT]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 type Econet24ConfigEntry = ConfigEntry[Econet24Coordinator]
@@ -84,6 +84,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: Econet24ConfigEntry) -> 
     await coordinator.async_load()
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
+    if not entry.options.get(CONF_SERVICE_PASSWORD):
+        _remove_service_entities(hass, uid)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_reload))
@@ -99,6 +101,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: Econet24ConfigEntry) -> 
     entry.async_on_unload(async_track_time_change(hass, _run_recommender, hour=6, minute=15, second=0))
     entry.async_on_unload(async_call_later(hass, timedelta(minutes=2), _run_recommender))
     return True
+
+
+@callback
+def _remove_service_entities(hass: HomeAssistant, uid: str) -> None:
+    """Installer settings go away when the service password is removed from the options."""
+    reg = er.async_get(hass)
+    for platform, tkeys in SERVICE_TKEYS.items():
+        for tkey in tkeys:
+            if entity_id := reg.async_get_entity_id(platform, DOMAIN, f"{uid}_{tkey}"):
+                reg.async_remove(entity_id)
 
 
 async def _async_reload(hass: HomeAssistant, entry: Econet24ConfigEntry) -> None:

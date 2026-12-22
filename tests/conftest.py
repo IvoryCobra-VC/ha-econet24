@@ -4,6 +4,7 @@ from __future__ import annotations
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.econet24_cloud.api import Econet24Error
 from custom_components.econet24_cloud.const import CONF_DEVICE_TYPE, CONF_DEVICE_UID, DOMAIN
 
 UID = "TESTUID000001"
@@ -18,11 +19,26 @@ class FakeClient:
         self.pro = dict(PRO)
         self.prw = {"E": 1}
         self.error: Exception | None = None
+        self.svc: dict = {}  # installer settings, shown only with a good token
+        self.svc_limits: dict = {}
+        self.service_password = "4321"
+        self.token = 0
+        self.logins = 0
 
-    async def params(self, uid):
+    async def service_login(self, uid, password):
+        self.logins += 1
+        if password != self.service_password:
+            raise Econet24Error("econet24 did not accept the service password")
+        self.token += 1
+        return ("1", f"token{self.token}")
+
+    async def params(self, uid, service=None):
         if self.error:
             raise self.error
-        return {"pro": dict(self.pro), "prw": dict(self.prw)}
+        p = {"pro": dict(self.pro), "prw": dict(self.prw)}
+        if service == ("1", f"token{self.token}"):
+            p["s"] = {"p": {"rw": dict(self.svc)}, "l": {"rw": dict(self.svc_limits)}, "d": []}
+        return p
 
 
 @pytest.fixture(autouse=True)

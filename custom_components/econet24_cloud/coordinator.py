@@ -15,13 +15,23 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .api import Econet24AuthError, Econet24Client, Econet24Error
+from .api import (
+    Econet24AuthError,
+    Econet24Client,
+    Econet24Error,
+    ServiceToken,
+    service_limits,
+    service_values,
+)
 from .const import (
     COMPRESSOR_ON_HZ,
     CONF_DEVICE_UID,
     CONF_SCAN_INTERVAL,
+    CONF_SERVICE_PASSWORD,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
+    SERVICE_KEYS,
+    SERVICE_RETRY,
     SHORT_RUN_MINUTES,
     WATER_KJ_PER_L_K,
     WRITE_DEBOUNCE,
@@ -159,7 +169,10 @@ class Derived:
 
 
 class Econet24Coordinator(DataUpdateCoordinator[dict[str, Any]]):
-    """Polls getParm; data = {"pro": {...}, "prw": {...}}."""
+    """Polls getParm; data = {"pro": {...}, "prw": {...}, "svc": {...}, "svc_limits": {...}}.
+
+    svc holds the installer settings; empty without a service password.
+    """
 
     config_entry: ConfigEntry
 
@@ -182,15 +195,48 @@ class Econet24Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._pending: dict[str, tuple[Any, str, asyncio.Future[None]]] = {}
         self._write_seq: dict[str, int] = {}
         self._write_lock = asyncio.Lock()
+        self._service_password: str | None = entry.options.get(CONF_SERVICE_PASSWORD) or None
+        self._service_token: ServiceToken | None = None
+        self._service_retry_at = 0.0
         self._tasks: set[asyncio.Task] = set()
 
     async def async_load(self) -> None:
         if data := await self._store.async_load():
             self.derived.load(data)
 
+    async def _async_params(self) -> dict[str, Any]:
+        """getParm, with the installer settings if a service password is set.
+
+        Trouble with the service password never stops normal polling.
+        """
+        if not self._service_password or time.monotonic() < self._service_retry_at:
+            return await self.client.params(self.uid)
+        for _ in range(2):
+            new = self._service_token is None
+            if new:
+                try:
+                    self._service_token = await self.client.service_login(
+                        self.uid, self._service_password)
+                except Econet24AuthError:
+                    raise
+                except Econet24Error:
+                    break
+            p = await self.client.params(self.uid, self._service_token)
+            if service_values(p):
+                return p
+            self._service_token = None  # expired: get a new one, once
+            if new:
+                break
+        p = await self.client.params(self.uid)
+        self._service_retry_at = time.monotonic() + SERVICE_RETRY
+        _LOGGER.warning("econet24 did not accept the service password; installer settings are "
+                        "unavailable. Check it in the integration options. Trying again in %d minutes",
+                        SERVICE_RETRY // 60)
+        return p
+
     async def _async_update_data(self) -> dict[str, Any]:
         try:
-            p = await self.client.params(self.uid)
+            p = await self._async_params()
         except Econet24AuthError as err:
             raise ConfigEntryAuthFailed(str(err)) from err
         except Econet24Error as err:
@@ -209,7 +255,8 @@ class Econet24Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             # Only covers a clean shutdown: every poll pushes this timer back, so with
             # polls more often than the delay it never fires while running.
             self._store.async_delay_save(self.derived.as_store, 120)
-        return {"pro": pro, "prw": p.get("prw") or {}}
+        return {"pro": pro, "prw": p.get("prw") or {},
+                "svc": service_values(p), "svc_limits": service_limits(p)}
 
     async def async_save(self) -> None:
         self._last_save = time.monotonic()
@@ -247,6 +294,18 @@ class Econet24Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.optimistic.pop(key, None)
             self.async_update_listeners()
 
+    async def _send(self, key: str, value: Any) -> None:
+        if key not in SERVICE_KEYS:
+            await self.client.write(self.uid, key, value)
+            return
+        if self._service_token is None:
+            raise Econet24Error("the service password is not accepted right now")
+        try:
+            await self.client.write(self.uid, key, value, self._service_token)
+        except Econet24Error:
+            self._service_token = None  # it may have expired: the next poll gets a new one
+            raise
+
     async def _write_later(self, key: str) -> None:
         await asyncio.sleep(WRITE_DEBOUNCE)
         value, label, sent = self._pending.pop(key)
@@ -255,7 +314,7 @@ class Econet24Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         async with self._write_lock:
             stamp = dt_util.now().strftime("%Y-%m-%d %H:%M")
             try:
-                await self.client.write(self.uid, key, value)
+                await self._send(key, value)
             except Econet24Error as err:
                 _LOGGER.warning("Setting %s failed: %s", label, err)
                 self.last_write = f"{stamp} FAILED {label}: {err}"[:250]

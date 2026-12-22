@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 
+from homeassistant.const import EntityCategory
 from homeassistant.core import callback
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.device_registry import DeviceInfo
@@ -10,7 +11,7 @@ from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN
+from .const import DOMAIN, SERVICE_KEYS
 from .coordinator import Econet24Coordinator
 
 
@@ -49,6 +50,8 @@ class SettingEntity(Econet24Entity):
     def __init__(self, coordinator: Econet24Coordinator, tkey: str, *keys: str) -> None:
         super().__init__(coordinator, tkey)
         self._keys = keys
+        if SERVICE_KEYS.issuperset(keys):
+            self._attr_entity_category = EntityCategory.CONFIG
 
     @property
     def key(self) -> str | None:
@@ -65,7 +68,7 @@ class SettingEntity(Econet24Entity):
         key = self.key
         if key in self.coordinator.optimistic:
             return self.coordinator.optimistic[key]
-        return self.prw.get(key)
+        return setting_value(self.coordinator, key) if key else None
 
     def key_to_write(self) -> str:
         if (key := self.key) is None:
@@ -78,8 +81,17 @@ class SettingEntity(Econet24Entity):
 
 
 def present_key(coordinator: Econet24Coordinator, keys: Iterable[str]) -> str | None:
-    prw = coordinator.data["prw"]
-    return next((k for k in keys if prw.get(k) is not None), None)
+    return next((k for k in keys if setting_value(coordinator, k) is not None), None)
+
+
+def setting_value(coordinator: Econet24Coordinator, key: str):
+    data = coordinator.data
+    return (data["svc"] if key in SERVICE_KEYS else data["prw"]).get(key)
+
+
+def setting_ready(coordinator: Econet24Coordinator, keys: Iterable[str], requires: str | None = None) -> bool:
+    return (present_key(coordinator, keys) is not None
+            and (requires is None or present_key(coordinator, [requires]) is not None))
 
 
 @callback

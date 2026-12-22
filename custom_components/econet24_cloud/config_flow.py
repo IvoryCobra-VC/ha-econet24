@@ -7,19 +7,20 @@ from typing import Any
 import aiohttp
 import voluptuous as vol
 
-from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState, ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 
-from .api import Econet24AuthError, Econet24Client, Econet24Error
+from .api import Econet24AuthError, Econet24Client, Econet24Error, service_values
 from .const import (
     CONF_DEVICE_TYPE,
     CONF_DEVICE_UID,
     CONF_ROOM_SENSORS,
     CONF_ROOM_TARGET,
     CONF_SCAN_INTERVAL,
+    CONF_SERVICE_PASSWORD,
     CONF_STOVE_SENSOR,
     DEFAULT_ROOM_TARGET,
     DEFAULT_SCAN_INTERVAL,
@@ -119,8 +120,16 @@ class Econet24ConfigFlow(ConfigFlow, domain=DOMAIN):
 
 class Econet24OptionsFlow(OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
         if user_input is not None:
-            return self.async_create_entry(data=user_input)
+            password = (user_input.get(CONF_SERVICE_PASSWORD) or "").strip()
+            user_input = {k: v for k, v in user_input.items() if k != CONF_SERVICE_PASSWORD}
+            if password:
+                user_input[CONF_SERVICE_PASSWORD] = password
+            unchanged = password == self.config_entry.options.get(CONF_SERVICE_PASSWORD, "")
+            if unchanged or await self._service_password_works(password):
+                return self.async_create_entry(data=user_input)
+            errors[CONF_SERVICE_PASSWORD] = "service_password"
         temp = selector.EntitySelector(selector.EntitySelectorConfig(
             domain="sensor", device_class="temperature", multiple=True))
         schema = vol.Schema({
@@ -133,6 +142,22 @@ class Econet24OptionsFlow(OptionsFlow):
             vol.Required(CONF_ROOM_TARGET, default=DEFAULT_ROOM_TARGET): selector.NumberSelector(
                 selector.NumberSelectorConfig(min=14, max=24, step=0.5, unit_of_measurement="°C",
                                               mode=selector.NumberSelectorMode.BOX)),
+            vol.Optional(CONF_SERVICE_PASSWORD): selector.TextSelector(selector.TextSelectorConfig(
+                type=selector.TextSelectorType.PASSWORD, autocomplete="off")),
         })
         return self.async_show_form(
-            step_id="init", data_schema=self.add_suggested_values_to_schema(schema, self.config_entry.options))
+            step_id="init", errors=errors, data_schema=self.add_suggested_values_to_schema(
+                schema, self.config_entry.options if user_input is None else user_input))
+
+    async def _service_password_works(self, password: str) -> bool:
+        """True if there is none, or the controller shows its installer settings with it."""
+        if not password:
+            return True
+        if self.config_entry.state is not ConfigEntryState.LOADED:
+            return False
+        coord = self.config_entry.runtime_data
+        try:
+            token = await coord.client.service_login(coord.uid, password)
+            return bool(service_values(await coord.client.params(coord.uid, token)))
+        except Econet24Error:
+            return False

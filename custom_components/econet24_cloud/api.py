@@ -27,6 +27,18 @@ class Econet24AuthError(Econet24Error):
     """Bad username or password."""
 
 
+type ServiceToken = tuple[str, str]  # password slot, token
+
+
+def service_values(p: dict[str, Any]) -> dict[str, Any]:
+    """Installer settings in a params() answer; empty if the token wasn't accepted."""
+    return ((p.get("s") or {}).get("p") or {}).get("rw") or {}
+
+
+def service_limits(p: dict[str, Any]) -> dict[str, Any]:
+    return ((p.get("s") or {}).get("l") or {}).get("rw") or {}
+
+
 class Econet24Client:
     """Logs in with the econet24 web form and keeps the Django session cookie."""
 
@@ -95,9 +107,27 @@ class Econet24Client:
         data = await self._get_json("/aweb/d/dev/v2/list")
         return data.get("items", [])
 
-    async def params(self, uid: str) -> dict[str, Any]:
-        """Current parameters: p.pro (live), p.prw (settings), p.h (config hash)."""
-        data = await self._get_json("/aweb/d/parm/v2/getParm", {"uid": uid, "ver": "{}"})
+    async def service_login(self, uid: str, password: str) -> ServiceToken:
+        """Exchange the controller's service password for a token.
+
+        A token alone doesn't prove the password: check that params() with it returns
+        service_values().
+        """
+        data = await self._get_json("/aweb/d/parm/v2/submPasswd", {"uid": uid, "passwd": password})
+        token = data.get("passwd") if isinstance(data, dict) else None
+        if not isinstance(token, list) or len(token) != 2 or not all(token):
+            raise Econet24Error("econet24 did not accept the service password")
+        return token[0], str(token[1])  # sent back exactly as received
+
+    async def params(self, uid: str, service: ServiceToken | None = None) -> dict[str, Any]:
+        """Current parameters: p.pro (live), p.prw (settings), p.h (config hash).
+
+        With a service token also p.s, the installer settings.
+        """
+        query = {"uid": uid, "ver": "{}"}
+        if service:
+            query["passwd"] = json.dumps(service)
+        data = await self._get_json("/aweb/d/parm/v2/getParm", query)
         p = data.get("p")
         if not isinstance(p, dict):
             raise Econet24Error("getParm returned no parameters")
@@ -105,7 +135,7 @@ class Econet24Client:
             self._cfg_hash[uid] = p["h"]
         return p
 
-    async def write(self, uid: str, key: str, value: Any) -> None:
+    async def write(self, uid: str, key: str, value: Any, service: ServiceToken | None = None) -> None:
         """Queue a settings change. The controller applies it in ~20 s.
 
         If the session has expired, sign in again and retry once. A change that econet24
@@ -114,8 +144,10 @@ class Econet24Client:
         for attempt in (0, 1):
             if not self._logged_in or uid not in self._cfg_hash:
                 await self.params(uid)
-            body = {"uid": uid, "cfgh": self._cfg_hash.get(uid, "")[:10],
-                    "parmods": [{"p": key, "v": value}]}
+            mod: dict[str, Any] = {"p": key, "v": value}
+            if service:
+                mod["S"] = [service[0], service[1][:10]]
+            body = {"uid": uid, "cfgh": self._cfg_hash.get(uid, "")[:10], "parmods": [mod]}
             try:
                 async with self._http.post(
                     f"{BASE_URL}/aweb/d/parm/v2/addModif", json=body,

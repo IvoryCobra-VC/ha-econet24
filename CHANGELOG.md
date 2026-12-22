@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+- Installer settings, off by default: type the controller's service password in the options to get
+  regulation method (fixed or weather), thermostat pump blockade, hot water and circuit temperature
+  corrections, night flow reduction, room temperature correction, summer and winter activation
+  temperatures, and heating off during hot water. Circuit 2 gets its own where it applies.
+
 ## 0.1.6 (2026-12-22)
 - Energy, heat and compressor counters are saved every 5 minutes. They were only saved on a clean
   shutdown or reload, so a crash or power cut lost everything since the last one.

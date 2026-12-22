@@ -19,6 +19,7 @@ CONF_SCAN_INTERVAL = "scan_interval"
 CONF_ROOM_SENSORS = "room_sensors"
 CONF_STOVE_SENSOR = "stove_sensor"
 CONF_ROOM_TARGET = "room_target"
+CONF_SERVICE_PASSWORD = "service_password"
 
 DEFAULT_SCAN_INTERVAL = 60  # seconds
 MIN_SCAN_INTERVAL = 30
@@ -31,6 +32,8 @@ CARD_URL = f"/{DOMAIN}/heat-pump-card.js"
 WRITE_DEBOUNCE = 4
 # The controller applies a write in ~20 s; refresh after this.
 WRITE_SETTLE = 25
+# After econet24 stops accepting the service password, wait before trying it again.
+SERVICE_RETRY = 1800
 
 COMPRESSOR_ON_HZ = 0.5
 SHORT_RUN_MINUTES = 10
@@ -108,6 +111,8 @@ class SelectKey:
     key: str  # p.prw key
     tkey: str
     options: dict[int, str]
+    service: bool = False
+    requires: str | None = None
 
 
 SELECTS: tuple[SelectKey, ...] = (
@@ -116,6 +121,8 @@ SELECTS: tuple[SelectKey, ...] = (
     SelectKey("13", "circuit1_mode", {0: "schedule", 1: "off", 2: "day", 3: "night"}),
     SelectKey("1C", "circuit2_mode", {0: "schedule", 1: "off", 2: "day", 3: "night"}),
     SelectKey("32", "dhw_mode", {0: "off", 1: "on", 2: "schedule"}),
+    SelectKey("96", "circuit1_regulation", {0: "fixed", 1: "weather"}, service=True),
+    SelectKey("A6", "circuit2_regulation", {0: "fixed", 1: "weather"}, service=True, requires="1C"),
 )
 
 
@@ -128,6 +135,8 @@ class NumberKey:
     step: float
     divisor: int
     unit: str | None = "°C"
+    service: bool = False
+    requires: str | None = None
 
 
 NUMBERS: tuple[NumberKey, ...] = (
@@ -150,7 +159,44 @@ NUMBERS: tuple[NumberKey, ...] = (
     NumberKey("22", "circuit2_curve_shift", -20, 20, 1, 1),
     NumberKey("2E", "dhw_target", 35, 65, 1, 1),
     NumberKey("2F", "dhw_hysteresis", 5, 18, 1, 1),
+    # Installer settings; the controller also reports its own limits for these.
+    NumberKey("76", "dhw_flow_correction", 0, 20, 1, 1, service=True),
+    NumberKey("77", "circuit_flow_correction", 0, 20, 1, 1, service=True),
+    NumberKey("7F", "circuit_critical_ignore_time", 0, 10, 1, 1, "min", service=True),
+    NumberKey("71", "summer_start_temp", 17, 30, 1, 1, service=True),
+    NumberKey("72", "winter_start_temp", 0, 19, 1, 1, service=True),
+    NumberKey("9A", "circuit1_night_flow_reduction", 0, 20, 1, 1, service=True),
+    NumberKey("9E", "circuit1_room_correction", 0, 10, 0.1, 10, None, service=True),
+    NumberKey("AB", "circuit2_night_flow_reduction", 0, 20, 1, 1, service=True, requires="1C"),
+    NumberKey("B6", "circuit2_room_correction", 0, 10, 0.1, 10, None, service=True, requires="1C"),
 )
+
+
+@dataclass(frozen=True)
+class SwitchKey:
+    """A yes/no setting. The controller uses 0 = yes, 1 = no."""
+    key: str
+    tkey: str
+    service: bool = True
+    requires: str | None = None
+
+
+# Installer settings behind the service password (get_defs "menu_service"). Left out on
+# purpose, because a wrong value can stop the heating or damage something: hydraulic
+# scheme, heat pump lock, defrost, reboot, circuit and hot water support, screed drying,
+# heaters, additional heat source, mixer tuning, flow and power meters.
+SWITCHES: tuple[SwitchKey, ...] = (
+    SwitchKey("9F", "circuit1_pump_blockade"),
+    SwitchKey("B7", "circuit2_pump_blockade", requires="1C"),
+    SwitchKey("8E", "heating_off_during_dhw"),
+)
+
+SERVICE_KEYS = frozenset(s.key for s in (*SELECTS, *NUMBERS, *SWITCHES) if s.service)
+SERVICE_TKEYS = {
+    "select": tuple(s.tkey for s in SELECTS if s.service),
+    "number": tuple(s.tkey for s in NUMBERS if s.service),
+    "switch": tuple(s.tkey for s in SWITCHES if s.service),
+}
 
 DHW_SCHEDULE_KEY = "1"  # 7 days x 48 half-hour slots
 DHW_BOOST_KEY = "30"  # 0 = boost on, 1 = off
