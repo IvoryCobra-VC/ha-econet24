@@ -401,7 +401,21 @@ Settings that can stop or damage the system are left out on purpose: hydraulic s
 
 Other **ecoMAX360i-based** heat pumps should work. Entities are only created for the parameters your controller reports.
 
-Other Plum controllers, such as ecoMAX pellet boilers, use different parameter numbers, so setup refuses them for now and tells you the model it found. To help add one, [open an issue](https://github.com/IvoryCobra-VC/ha-econet24/issues) and attach **Download diagnostics** from the device page, or the raw `getParm` output. Credentials, the device ID and the address are redacted.
+Other Plum controllers, such as ecoMAX pellet boilers, use different parameter numbers, so setup refuses them for now and tells you the model it found.
+
+#### Help add another controller
+
+[Open an issue](https://github.com/IvoryCobra-VC/ha-econet24/issues) with the model named in the setup message, the make and model of the appliance it controls, and the raw `getParm` response. **Download diagnostics** isn't available for these controllers, because setup stops before the device is added.
+
+To get the `getParm` response:
+
+1. On a computer, sign in at [econet24.com](https://www.econet24.com).
+2. Press <kbd>F12</kbd> and open the **Network** tab.
+3. Open your device, then type `getParm` in the Network tab's filter box.
+4. Click the request, open its **Response** tab and copy the text.
+
+> [!WARNING]
+> Nothing is redacted for you here. Before posting, remove any device ID, name, address or password. Paste only the response, never the request URL, headers or cookies.
 
 ---
 
@@ -433,7 +447,7 @@ Sign in at [econet24.com](https://www.econet24.com) in a browser with the same d
 <details>
 <summary><b>"Only ecoMAX360i heat pumps are supported so far"</b></summary>
 
-Your account has a different Plum controller. Please [open an issue](https://github.com/IvoryCobra-VC/ha-econet24/issues) with the model the message names, and diagnostics or `getParm` output if you can get them.
+Your account has a different Plum controller. Please [open an issue](https://github.com/IvoryCobra-VC/ha-econet24/issues) with the model the message names and the raw `getParm` response. [Help add another controller](#help-add-another-controller) has the steps, and what to remove before posting.
 
 </details>
 
